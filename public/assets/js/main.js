@@ -450,3 +450,121 @@ const tour = initTour({
   })),
 });
 
+// ---------- opening: the globe forms "404", then the room appears ----------
+async function runIntro() {
+  if (RM) { el.intro.classList.add('gone'); return; }
+  game.pause(true); // nothing to draw under the globe, and no long tasks to stall it
+  // The dots form "404" in the text-mode card's font: make sure it has loaded (never wait more than 1.5 s).
+  // A key or tap during that wait skips the whole opening, as it would once the globe is playing.
+  let skipped = false, onSkip;
+  const skip = new Promise((r) => { onSkip = () => { skipped = true; r(); }; });
+  addEventListener('keydown', onSkip);
+  addEventListener('pointerdown', onSkip);
+  await Promise.race([document.fonts?.load("100px 'IBM MDA'").catch(() => {}), new Promise((r) => setTimeout(r, 1500)), skip]);
+  removeEventListener('keydown', onSkip);
+  removeEventListener('pointerdown', onSkip);
+  if (skipped) {
+    game.pause(false);
+    el.intro.classList.add('gone');
+    const g = $('#globe'); g.width = g.height = 0;
+    return;
+  }
+  await playGlobe($('#globe'));
+  sound.click();
+  game.pause(false);
+  el.intro.classList.add('out');
+  setTimeout(() => {
+    el.intro.classList.add('gone');
+    const g = $('#globe'); g.width = g.height = 0; // free its screen-sized backing store (~12 MB at 1.5x)
+  }, 750);
+}
+
+// ---------- input ----------
+let typed = '';
+addEventListener('keydown', (e) => {
+  sound.wake();
+  if (e.key === 'Escape' && !el.results.hidden) { closeResults(); return; }
+  const inField = e.target.closest?.('input, textarea, select');
+  if (inField) return;
+  if (game.key(e.code, true)) { e.preventDefault(); return; }
+  const playing = game.phase === 'play' || game.phase === 'count';
+  if (playing && (e.code === 'KeyE' || ((e.code === 'Space' || e.code === 'Enter') && (e.target === el.canvas || e.target === document.body)))) {
+    e.preventDefault();
+    game.act();
+  }
+  if (e.key === '/') { e.preventDefault(); el.q.focus(); renderResults(el.q.value); return; }
+  // The secret: type "peekaboo" anywhere.
+  if (e.key.length === 1) {
+    typed = (typed + e.key.toLowerCase()).slice(-8);
+    if (typed === 'peekaboo') { typed = ''; openAttic(); }
+  }
+});
+addEventListener('keyup', (e) => game.key(e.code, false));
+addEventListener('blur', () => ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].forEach((k) => game.key(k, false)));
+addEventListener('pointerdown', () => sound.wake(), { passive: true });
+
+document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => { sound.wake(); startRound(b.dataset.mode); }));
+el.use.addEventListener('click', () => { game.act(); el.canvas.focus({ preventScroll: true }); });
+
+document.addEventListener('visibilitychange', () => {
+  const playing = game.phase === 'play';
+  if (document.hidden) { if (playing) document.title = t('titleAway'); return; }
+  document.title = t('docTitle');
+});
+
+// ---------- ways out ----------
+// Back: through the portal when the previous page is one of ours, plainly when it's another site.
+el.back.addEventListener('click', () => {
+  if (history.length > 1 && document.referrer) {
+    const from = realPath(document.referrer);
+    if (from) go(from, () => history.back());
+    else history.back();
+  } else go('/');
+});
+
+el.giveup.addEventListener('click', () => {
+  toast(t('sulk'));
+  announce(t('sulk'));
+  el.giveup.disabled = true;
+  setTimeout(() => go('/'), 1500);
+});
+
+function renderResults(q) {
+  const list = searchSite(q);
+  el.results.hidden = false;
+  el.results.textContent = '';
+  const head = document.createElement('div');
+  head.className = 'results-head';
+  const h = document.createElement('p');
+  h.className = 'label';
+  h.textContent = t('results');
+  const x = document.createElement('button');
+  x.type = 'button';
+  x.className = 'x';
+  x.textContent = t('close');
+  x.addEventListener('click', closeResults);
+  head.append(h, x);
+  el.results.append(head);
+  if (!list.length) {
+    const p = document.createElement('p');
+    p.textContent = t('noResults');
+    el.results.append(p);
+    return;
+  }
+  const ul = document.createElement('ul');
+  for (const r of list) {
+    const li = document.createElement('li');
+    const a = document.createElement('a');
+    a.href = r.path;
+    const name = document.createElement('span');
+    name.textContent = r.title;
+    const c = document.createElement('code');
+    c.textContent = r.path;
+    a.append(name, c);
+    li.append(a);
+    ul.append(li);
+  }
+  el.results.append(ul);
+}
+function closeResults() { el.results.hidden = true; }
+
