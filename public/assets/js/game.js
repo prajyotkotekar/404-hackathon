@@ -1109,3 +1109,142 @@ export function createGame(canvas, cb = {}, opts = {}) {
     if (g.sneaky && !g.movedOnce && page.hidden && (lvl === 'hot' || lvl === 'burning')) relocate('moved');
   }
 
+  // ----- the page hunts (you hide) -----
+  function spotsNear(p, radius, max) {
+    return HIDE_SPOTS.filter((s) => dist(s.use, p) < radius).sort((a, b) => dist(a.use, p) - dist(b.use, p)).slice(0, max).map((s) => s.i);
+  }
+  function goSpot(i) {
+    ai.goal = i; page.path = pathTo(page, SPOTS[i].use.x, SPOTS[i].use.y);
+  }
+  function nextGoal() {
+    if (ai.queue.length) { ai.state = 'investigate'; goSpot(ai.queue.shift()); return; }
+    ai.state = 'patrol';
+    const cands = HIDE_SPOTS.filter((s) => g.t - (ai.memo.get(s.i) ?? -99) > 20);
+    if (cands.length && Math.random() < 0.75) {
+      // Nearby spots are likelier. After 15 s it starts to sense which room you're in.
+      const sense = g.elapsed > 15 ? 1 + Math.min(3, (g.elapsed - 15) / 8) : 1;
+      const yourArea = areaAt(you.x, you.y);
+      const w = cands.map((s) => (s.area === yourArea ? sense : 1) / (dist(s.use, page) + 150));
+      let r = Math.random() * w.reduce((a, b) => a + b, 0), k = 0;
+      while (r > w[k] && k < w.length - 1) r -= w[k++];
+      goSpot(cands[k].i);
+    } else {
+      const far = WAYPOINTS.filter((p) => dist(p, page) > 220);
+      const p = far[Math.floor(Math.random() * far.length)];
+      ai.goal = -1; page.path = pathTo(page, p.x, p.y);
+    }
+  }
+  function seekerUpdate(dt) {
+    const d = dist(page, you);
+    const sees = !you.hidden && d < page.light * 0.92 && los(page.x, page.y - 6, you.x, you.y - 6);
+    if (sees) {
+      if (ai.state !== 'chase') { ai.state = 'chase'; icon('!'); sound.alert(); say(tr('game.seen'), true); }
+      ai.lastSeen = { x: you.x, y: you.y }; ai.lostT = 0;
+      if (d < 30) { caught(-1); return; }
+      ai.repath -= dt;
+      if (ai.repath <= 0 || !page.path || !page.path.length) { page.path = pathTo(page, you.x, you.y); ai.repath = 0.2; }
+      follow(page, 182, dt);
+      return;
+    }
+    if (ai.state === 'chase') {
+      ai.lostT += dt;
+      if (!page.path || !page.path.length) page.path = pathTo(page, ai.lastSeen.x, ai.lastSeen.y);
+      const there = follow(page, 182, dt);
+      if (ai.lostT > 0.7 || there) {
+        ai.queue = spotsNear(ai.lastSeen, 320, 3);
+        ai.state = 'investigate'; ai.goal = -1; page.path = pathTo(page, ai.lastSeen.x, ai.lastSeen.y);
+        icon('?'); say(tr('game.lost'), true);
+      }
+      return;
+    }
+    ai.heardT -= dt;
+    if (you.moving && !you.hidden && d < HEAR && ai.state !== 'check' && ai.heardT <= 0) {
+      ai.heardT = 2.5; icon('?'); say(tr('game.heard'), true);
+      ai.lastSeen = { x: you.x + (Math.random() - 0.5) * 80, y: you.y + (Math.random() - 0.5) * 80 };
+      ai.queue = spotsNear(you, 220, 2);
+      ai.state = 'investigate'; ai.goal = -1; page.path = pathTo(page, ai.lastSeen.x, ai.lastSeen.y);
+    }
+    if (ai.state === 'check') {
+      ai.wait -= dt; page.moving = false;
+      if (ai.wait <= 0) {
+        ai.memo.set(ai.checkSpot, g.t);
+        if (you.hidden && you.spot === ai.checkSpot) { caught(ai.checkSpot); return; }
+        nextGoal();
+      }
+      return;
+    }
+    if (ai.state === 'look') {
+      ai.wait -= dt; page.moving = false; ai.turnT -= dt;
+      if (ai.turnT <= 0) { page.face *= -1; ai.turnT = 0.35; }
+      if (ai.wait <= 0) nextGoal();
+      return;
+    }
+    const arrived = follow(page, ai.state === 'investigate' ? 160 : 138, dt);
+    if (arrived) {
+      if (ai.goal >= 0) {
+        ai.state = 'check'; ai.checkSpot = ai.goal; ai.wait = 0.75; ai.goal = -1;
+        bubble(ai.checkSpot, '?!');
+        if (d < 520) { sound.thud(); say(tr('game.checking', { where: whereOf(ai.checkSpot) })); }
+      } else { ai.state = 'look'; ai.wait = 0.6; ai.turnT = 0; }
+    }
+  }
+
+  // ----- per frame -----
+  function update(dt) {
+    g.t += dt;
+    if (g.phase === 'count') {
+      g.countT -= dt;
+      if (g.countT <= 0) {
+        g.count--; g.countT = 1;
+        if (g.count <= 0) go(); else { emit('count', { n: g.count, mode: g.mode }); sound.blip(g.count <= 3); }
+      }
+    }
+    // you
+    let ix = 0, iy = 0;
+    if (keys.has('left')) ix -= 1; if (keys.has('right')) ix += 1;
+    if (keys.has('up')) iy -= 1; if (keys.has('down')) iy += 1;
+    ix += stick.vx; iy += stick.vy;
+    const mag = Math.hypot(ix, iy);
+    you.moving = false;
+    if (playable() && !(g.mode === 'seek' && g.phase === 'count')) {
+      if (mag > 0.15) {
+        if (you.hidden) comeOut();
+        you.path = null; you.pending = -1;
+        const k = (Math.min(1, mag) * SPEED * dt) / mag;
+        you.x += ix * k; resolve(you); you.y += iy * k; resolve(you);
+        you.moving = true; you.phase += dt * 14;
+        if (Math.abs(ix) > 0.1) you.face = ix > 0 ? 1 : -1;
+      } else if (you.path && !you.hidden) {
+        const done = follow(you, SPEED, dt); resolve(you);
+        if (done) {
+          you.path = null;
+          const s = you.pending; you.pending = -1;
+          if (s >= 0) { g.reach = findReach(); act(s); }
+        }
+      }
+    }
+    if (you.moving) {
+      g.idle = 0; g.stepT -= dt;
+      if (g.stepT <= 0) { g.stepT = 0.3; sound.step(); }
+    } else g.idle += dt;
+
+    if (g.phase === 'play') {
+      g.elapsed += dt;
+      if (g.mode === 'seek') hiderUpdate(dt);
+      else {
+        seekerUpdate(dt);
+        g.left -= dt;
+        const L = Math.max(0, Math.ceil(g.left));
+        if (L !== g.lastLeft) { g.lastLeft = L; emit('timer', { left: L, total: HUNT_SECONDS }); }
+        const dd = dist(page, you);
+        const lvl = dd < 120 ? 'burning' : dd < 220 ? 'hot' : dd < 360 ? 'warm' : dd < 560 ? 'cool' : 'cold';
+        if (lvl !== g.heat) { g.heat = lvl; emit('heat', { level: lvl, mode: 'hide' }); }
+        if (g.left <= 0 && g.phase === 'play') { sound.giggle(); end('survived'); }
+      }
+    }
+
+    // lights ease toward where they should be
+    const k = RM ? 1 : Math.min(1, dt * 5);
+    you.light += (lightFor(you) - you.light) * k;
+    page.light += (lightFor(page) - page.light) * k;
+
