@@ -161,3 +161,72 @@ select.chip option { color: var(--text); background: var(--bg); }
 .play { grid-area: play; position: relative; z-index: 1; align-self: start; }
 .feed { grid-area: feed; position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; min-width: 0; }
 
+/* Hidden lines behind the copy. Only the circle around your cursor shows them.
+   The circle is a 360 px window (.secret-spot, a static soft mask) that follows the cursor, and the lines inside it
+   move the opposite way so they stay put on the page: two transforms, nothing repainted while the mouse moves.
+   (A moving mask-image over the whole block used to repaint all of it every frame.) main.js sets both transforms
+   and sizes .secret to the hero. */
+.secret-spot {
+  position: absolute; left: 0; top: 0; z-index: 0; width: 360px; height: 360px; overflow: hidden; pointer-events: none;
+  opacity: 0; transition: opacity .4s; transform: translate(-999px, -999px); will-change: transform;
+  -webkit-mask-image: radial-gradient(circle 180px at 50% 50%, #000 0, transparent 100%);
+          mask-image: radial-gradient(circle 180px at 50% 50%, #000 0, transparent 100%);
+}
+body[data-lit] .secret-spot { opacity: .55; }
+.secret {
+  position: absolute; left: 0; top: 0; width: 100vw; height: 100vh; display: flex; flex-wrap: wrap; align-content: center; gap: 4px 30px;
+  overflow: hidden; user-select: none; will-change: transform;
+  font: 22px/1.25 var(--mono); color: var(--intense);
+}
+.secret span:nth-child(3n) { color: var(--muted); }
+.secret span:nth-child(4n) { transform: scaleX(-1); }
+
+.crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font: 400 14px var(--mono); color: var(--muted); margin-bottom: 30px; }
+.crumbs a { color: var(--text); text-decoration: underline; text-decoration-color: var(--accent-deep); text-underline-offset: 4px; }
+.crumbs a:hover { color: var(--intense); text-decoration-color: var(--intense); }
+.crumbs code { font-size: 14px; word-break: break-all; color: var(--muted); }
+
+/* The DOS critical-error box: a double-line frame with its title cut into the top edge. */
+.crit { position: relative; padding: 22px clamp(14px, 1.6vw, 24px) 22px; border: 4px double var(--text); box-shadow: 12px 10px 0 var(--shadow); background: var(--bg); }
+.crit-title { position: absolute; top: -.8em; left: 14px; padding: 0 10px; background: var(--bg); color: var(--intense); font: 400 15px/1.4 var(--mono); }
+.crit .label { margin-top: 2px; }
+.crit-ways { display: flex; flex-wrap: wrap; gap: 0 3ch; margin-top: 14px; }
+.crit-way { display: inline-block; padding: 10px 6px; margin-left: -6px; font: 400 17px/1.4 var(--mono); color: var(--intense); background: none; border: 0; cursor: pointer; text-decoration: none; }
+.crit-way:hover { text-decoration: underline; text-underline-offset: 4px; }
+.crit-way:focus-visible { background: var(--text); color: var(--bg); text-shadow: none; outline-offset: 0; }
+
+h1 { display: flex; flex-direction: column; margin: 14px 0 16px; line-height: .8; }
+/* The big 404 is a neon sign (Tilt Neon) hung in front of the monitor: near-white letters with an even ice-blue
+   glow, blinking like an arcade sign. After each blink the tube warms up: it comes back on dull and swells to
+   full brightness before the next blink.
+
+   Two layers: .digits itself is the unlit glass (always there), and .digits::after is the lit layer with its
+   glow, drawn once. Only the lit layer's opacity animates, so the blink and the warm-up run on the
+   compositor without repainting the glow every frame.
+
+   BLINK CONTROLS
+   --blink-cycle  one full cycle (switch on, warm up, hold, off). Bigger = slower.
+   In @keyframes arcade below: 0% switches on dull (opacity .3), it warms up to full by 62%, holds,
+   and switches off at 78% until the cycle ends. */
+.digits {
+  --blink-cycle: 1.2s;
+  position: relative;
+  display: block; width: fit-content;
+  font: 400 clamp(128px, 15vw, 236px) / .9 'Tilt Neon', var(--mono); letter-spacing: -.01em;
+  color: rgba(var(--feed-rgb), .2); text-shadow: 0 0 2px rgba(var(--neon-rgb), .25); /* unlit glass */
+}
+.digits::after {
+  content: attr(data-text);
+  position: absolute; inset: 0;
+  color: #eef8ff;
+  text-shadow: 0 0 2px #fff, 0 0 8px rgba(var(--neon-rgb), 1), 0 0 24px rgba(var(--neon-rgb), .8), 0 0 60px rgba(var(--neon-rgb), .45);
+  will-change: opacity;
+  animation: arcade var(--blink-cycle) infinite;
+}
+/* "It's hiding." ends in the chunky block cursor, which blinks a few times and then stays (WCAG 2.2.2: under 5 s). */
+.hiding { display: block; width: fit-content; margin: .25em 0 0; font: 400 clamp(30px, 3.6vw, 54px) / 1.1 var(--mono); color: var(--intense); }
+.hiding::after { content: ''; display: inline-block; width: .6em; height: .95em; margin-left: .12em; vertical-align: -.12em; background: currentColor; box-shadow: 0 0 .3em rgba(var(--neon-rgb), .6); animation: caret 1.06s steps(1, end) 4; }
+:lang(hi) .hiding, :lang(ja) .hiding { font-size: clamp(28px, 3.2vw, 46px); }
+.lede { max-width: 42ch; margin-top: 18px; color: var(--text); font: 400 clamp(16px, 1.25vw, 19px) / 1.45 var(--mono); text-wrap: pretty; }
+.lede code { color: var(--intense); word-break: break-all; }
+
