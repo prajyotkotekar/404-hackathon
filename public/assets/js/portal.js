@@ -172,3 +172,67 @@ function simAt(t) {
   return { x: lerp(SIM.x[i], SIM.x[j], k), phi: lerp(SIM.phi[i], SIM.phi[j], k), b: lerp(SIM.b[i], SIM.b[j], k), plant: [0, 1].map((l) => SIM.plant[l][i]), plantN: [0, 1].map((l) => SIM.plant[l][j]), toe: [0, 1].map((l) => SIM.toe[l][i]), toeN: [0, 1].map((l) => SIM.toe[l][j]) };
 }
 
+// ---------- the camera move, in real time ----------
+// One take: side-on while he walks; as he breaks into the sprint the camera swings round him (dipping low,
+// closing in, a slight dutch tilt) and settles behind him; he runs for the portal; the camera glides to a
+// stop as he leaps in.
+const ORBIT = 2.3, HOLD = 1.05, SLOW = 0.38;
+const T_ORB0 = SIM.ramp - 0.2, T_ORB1 = T_ORB0 + ORBIT, T_TAKE = T_ORB1 + HOLD;
+const smoother = (k) => { k = clamp(k); return k * k * k * (k * (k * 6 - 15) + 10); }; // zero speed and acceleration at both ends
+function rate(t) { return 1 - (1 - SLOW) * ss((t - T_ORB0 - 0.3) / 0.35) * (1 - ss((t - T_ORB0 - 1.35) / 0.6)); }
+const WARP = (() => { const a = [0]; for (let i = 1; i * DT < 30; i++) a.push(a[i - 1] + DT * rate((i - 0.5) * DT)); return a; })();
+function tau(t) { // real time -> story time
+  if (t <= 0) return t;
+  const f = t / DT, i = Math.floor(f);
+  return i >= WARP.length - 1 ? WARP.at(-1) + (t - (WARP.length - 1) * DT) : lerp(WARP[i], WARP[i + 1], f - i);
+}
+
+// He starts at rest in a split stance taken from the gait itself, so the legs never blend between poses
+// (that would slide the planted foot); only the arms and torso ease in from rest over the first steps.
+function runner(t) {
+  const st = tau(t), s = simAt(st), g = gait(s.phi, s.b, s), k = ss((st - ACC0) / 0.6);
+  const up = blendPose(STAND, g.p, k), breathe = Math.sin(st * 5) * 0.6 * (1 - k);
+  return { x: s.x, y: GROUND - g.hip - breathe * 0, pose: { ...g.p, lean: up.lean, headTilt: up.headTilt + breathe * 0.01, upper: up.upper, fore: up.fore }, b: s.b, phi: s.phi };
+}
+// Foot strikes while sprinting (story time), for the dust puffs: leg 0 lands as the phase passes a whole
+// number, leg 1 half a cycle later.
+const STRIKES = (() => {
+  const out = [], end = tau(T_TAKE);
+  for (let i = 1; i < SIM.phi.length && i * DT < end; i++) {
+    const a = Math.floor(SIM.phi[i - 1] * 2), c = Math.floor(SIM.phi[i] * 2);
+    if (c > a && SIM.b[i] > 0.2) out.push({ st: i * DT, x: SIM.x[i] + GAIT(SIM.b[i]).cf, side: c & 1 });
+  }
+  return out;
+})();
+
+// ---------- timeline ----------
+const X_TAKE = runner(T_TAKE).x, V_TAKE = (runner(T_TAKE).x - runner(T_TAKE - 0.01).x) / 0.01;
+const JUMP = 0.7, PX = X_TAKE + 560, PH = 250; // the portal stands across the road at PX; PH = swirl centre height
+const T_ENTER = T_TAKE + JUMP;
+const T_V0 = T_ENTER - 0.12, GROW = 1.0, T_VEILED = T_V0 + 0.8; // the gate's swirl grows out of it until it fills the screen
+const T_BURST = T_V0 + 1.35, DISPERSE = 1.6, T_END = T_BURST + DISPERSE; // the vortex wheels ~0.8 s, then unwinds into the page
+// Before all of that, a prologue: he's bent over, hands on his knees, catching his breath, then pushes up off
+// his knees and stands. Internally the prologue is negative time (-PRO..0) so the rest of the timeline keeps its
+// numbers; render(), probe() and MARKS take and give public time, which starts at the prologue.
+const PRO = 2.2, RISE = 1.15;                  // the whole prologue; the last RISE seconds of it are the stand-up
+export const DURATION = PRO + T_END + 0.05;
+export const MARKS = Object.fromEntries(Object.entries({ rest: -PRO, rise: -RISE, walk: ACC0, sprint: SIM.ramp, orbit: T_ORB0, behind: T_ORB1, takeoff: T_TAKE, enter: T_ENTER, vortex: T_V0, veiled: T_VEILED, burst: T_BURST, end: T_END }).map(([k, v]) => [k, v + PRO]));
+
+// Where the figure is and how it's posed at time t: the walk and run, then the dive into the gate.
+// x and y are side-view coordinates (y down, the road at GROUND); the 3D scene lifts them into 3D.
+function figureAt(t) {
+  if (t < 0) return tired(t);
+  if (t < T_TAKE) { const r = runner(t); return { scene: 1, x: r.x, y: r.y, pose: r.pose, rot: 0, scale: 1, alpha: 1, b: r.b }; }
+  if (t < T_ENTER) {
+    const u = (t - T_TAKE) / JUMP, r0 = runner(T_TAKE - 1e-4);
+    // Hermite curve: leaves the road at running speed, arrives at the portal centre
+    const m0 = V_TAKE * JUMP, m1 = m0 * 0.8, u2 = u * u, u3 = u2 * u;
+    const x = (2 * u3 - 3 * u2 + 1) * r0.x + (u3 - 2 * u2 + u) * m0 + (-2 * u3 + 3 * u2) * PX + (u3 - u2) * m1;
+    const h = lerp(GROUND - r0.y, PH - 10, ss(u)) + 120 * 4 * u * (1 - u) * ss(u / 0.18); // the push-off builds over ~0.1 s, no pop
+    return {
+      scene: 1, x, y: GROUND - h, pose: blendPose(r0.pose, DIVE, ss(u / 0.4)), rot: lerp(0, 1.3, ss(u)),
+      scale: u < 0.55 ? 1 : lerp(1, 0.06, easeIn((u - 0.55) / 0.45)), alpha: u < 0.8 ? 1 : 1 - (u - 0.8) / 0.2 * 0.7, b: 1, clip: u > 0.5,
+    };
+  }
+  return null; // through the gate
+
