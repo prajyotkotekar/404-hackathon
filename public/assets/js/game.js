@@ -88,3 +88,99 @@ const nearFloor = (tx, ty) => {
   return false;
 };
 
+// Furniture. r = rect [x, y, w, h], c = circle [cx, cy, radius]. Most of it is solid; light passes over it.
+// A `spot` can be looked into (seek) or hidden in (hide). `use` = where you stand, `peek` = where eyes show.
+const PROPS = [
+  // Server Room
+  { draw: 'console', r: [120, 124, 150, 44] },
+  { draw: 'rack', r: [150, 230, 50, 240] },
+  { draw: 'rack', r: [300, 230, 50, 240], spot: { key: 'rack', name: 'Server rack', where: 'behind the server rack', use: [276, 350], peek: [325, 242] } },
+  { draw: 'rack', r: [440, 150, 50, 110] },
+  { draw: 'hatch', r: [400, 380, 56, 56], solid: false, spot: { key: 'hatch', name: 'Floor hatch', where: 'under the floor hatch', use: [428, 408], peek: [428, 402] } },
+  { draw: 'cupboard', r: [470, 480, 74, 100], spot: { key: 'cables', name: 'Cable cupboard', where: 'in the cable cupboard', use: [507, 458], peek: [507, 494] } },
+  // Lost & Found
+  { draw: 'counter', r: [760, 92, 150, 50], spot: { key: 'counter', name: 'Counter', where: 'behind the counter', use: [835, 164], peek: [800, 102] } },
+  { draw: 'door', r: [1118, 40, 54, 42], solid: false, spot: { key: 'exit', name: 'Exit door', where: 'at the exit', use: [1145, 106], peek: [1145, 70], exit: true } },
+  { draw: 'table', c: [850, 300, 60] },
+  { draw: 'table', c: [1070, 330, 60] },
+  { draw: 'cloth', c: [905, 505, 60], spot: { key: 'table', name: 'Big table', where: 'under the big table', use: [905, 584], peek: [905, 476] } },
+  { draw: 'boxes', r: [735, 560, 80, 72], spot: { key: 'boxes', name: 'Lost-property boxes', where: 'behind the lost-property boxes', use: [775, 542], peek: [760, 570] } },
+  { draw: 'coat', c: [1168, 606, 18], spot: { key: 'coat', name: 'Coat stand', where: 'behind the coat stand', use: [1130, 592], peek: [1168, 594] } },
+  // Office
+  { draw: 'rug', c: [1580, 430, 1], solid: false },
+  { draw: 'desk', r: [1400, 176, 130, 52], spot: { key: 'terminal', name: 'Desk', where: 'under the desk', use: [1508, 258], peek: [1440, 222] } },
+  { draw: 'chair', c: [1450, 254, 14] },
+  { draw: 'desk', r: [1600, 176, 130, 52] },
+  { draw: 'chair', c: [1665, 254, 14] },
+  { draw: 'cabinet', r: [1744, 330, 50, 110], spot: { key: 'cabinet', name: 'Filing cabinet', where: 'in the filing cabinet', use: [1716, 385], peek: [1752, 348] } },
+  { draw: 'copier', r: [1390, 540, 84, 70], spot: { key: 'copier', name: 'Copier', where: 'behind the copier', use: [1432, 522], peek: [1468, 552] } },
+  { draw: 'plant', c: [1768, 604, 20], spot: { key: 'plant', name: 'Plant', where: 'behind the plant', use: [1728, 592], peek: [1768, 592] } },
+  // Hallway
+  { draw: 'vending', r: [600, 722, 64, 30] },
+  { draw: 'cooler', c: [1250, 744, 17], spot: { key: 'cooler', name: 'Water cooler', where: 'behind the water cooler', use: [1250, 784], peek: [1250, 736] } },
+];
+
+const SOLIDS = PROPS.filter((p) => p.solid !== false);
+// The spot the page hides in on the first round for a given seed (the hash of the broken URL).
+export function hideSpotFor(seed) { const s = HIDE_SPOTS_OF(seed); return { key: s.key, area: s.area }; }
+const HIDE_SPOTS_OF = (seed) => HIDE_SPOTS[(seed >>> 0) % HIDE_SPOTS.length];
+export const SPOTS = PROPS.filter((p) => p.spot).map((p, i) => ({
+  i, prop: p, key: p.spot.key, name: p.spot.name, where: p.spot.where, exit: !!p.spot.exit,
+  use: { x: p.spot.use[0], y: p.spot.use[1] }, peek: { x: p.spot.peek[0], y: p.spot.peek[1] },
+  area: areaAt(p.spot.use[0], p.spot.use[1]),
+}));
+const HIDE_SPOTS = SPOTS.filter((s) => !s.exit);
+
+// Where the seeker wanders between spot checks.
+const WAYPOINTS = [[250, 180], [420, 330], [260, 540], [960, 170], [960, 410], [1150, 470], [790, 440], [1570, 300], [1600, 500],
+  [1420, 420], [300, 780], [700, 790], [1100, 790], [1500, 790], [640, 340], [1280, 420]].map(([x, y]) => ({ x, y }));
+
+// ---------- geometry ----------
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+function rectDist(x, y, rx, ry, rw, rh) {
+  const dx = Math.max(rx - x, 0, x - (rx + rw)), dy = Math.max(ry - y, 0, y - (ry + rh));
+  return Math.hypot(dx, dy);
+}
+function shapeDist(p, x, y) {
+  return p.c ? Math.max(0, Math.hypot(x - p.c[0], y - p.c[1]) - p.c[2]) : rectDist(x, y, ...p.r);
+}
+function shapeHas(p, x, y, pad = 0) { return shapeDist(p, x, y) <= pad; }
+
+function isFree(x, y, r) {
+  const x0 = Math.floor((x - r) / T), x1 = Math.floor((x + r) / T), y0 = Math.floor((y - r) / T), y1 = Math.floor((y + r) / T);
+  for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
+    if (!isFloor(tx, ty) && rectDist(x, y, tx * T, ty * T, T, T) < r) return false;
+  }
+  for (const p of SOLIDS) if (shapeDist(p, x, y) < r) return false;
+  return true;
+}
+
+// Push a round body out of walls and furniture. Called after every move, so you slide along walls.
+function pushOutRect(c, rx, ry, rw, rh) {
+  const nx = clamp(c.x, rx, rx + rw), ny = clamp(c.y, ry, ry + rh);
+  const dx = c.x - nx, dy = c.y - ny, d2 = dx * dx + dy * dy;
+  if (d2 >= c.r * c.r) return;
+  if (d2 > 1e-6) {
+    const d = Math.sqrt(d2);
+    c.x += (dx / d) * (c.r - d); c.y += (dy / d) * (c.r - d);
+  } else {
+    const opts = [[c.x - rx + c.r, -1, 0], [rx + rw - c.x + c.r, 1, 0], [c.y - ry + c.r, 0, -1], [ry + rh - c.y + c.r, 0, 1]];
+    opts.sort((a, b) => a[0] - b[0]);
+    c.x += opts[0][1] * opts[0][0]; c.y += opts[0][2] * opts[0][0];
+  }
+}
+function resolve(c) {
+  for (let k = 0; k < 2; k++) {
+    const x0 = Math.floor((c.x - c.r) / T), x1 = Math.floor((c.x + c.r) / T), y0 = Math.floor((c.y - c.r) / T), y1 = Math.floor((c.y + c.r) / T);
+    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (!isFloor(tx, ty)) pushOutRect(c, tx * T, ty * T, T, T);
+    for (const p of SOLIDS) {
+      if (p.r) pushOutRect(c, ...p.r);
+      else {
+        const dx = c.x - p.c[0], dy = c.y - p.c[1], d = Math.hypot(dx, dy), min = p.c[2] + c.r;
+        if (d < min && d > 1e-6) { c.x += (dx / d) * (min - d); c.y += (dy / d) * (min - d); }
+      }
+    }
+  }
+}
+
