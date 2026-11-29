@@ -70,3 +70,78 @@ export function hexRows(sector, per = 16) {
   return rows;
 }
 
+// opts: { t, rm: () => boolean, sound, path }
+export function initRecover({ t, rm, sound, path = location.pathname }) {
+  const $ = (s, root = document) => root.querySelector(s);
+  const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter((k) => k != null)); return n; };
+  const wait = (ms) => new Promise((r) => setTimeout(r, rm() ? 0 : ms));
+  const dos = dosPath(path);
+  const sector = readSector(path);
+  const guess = sector.guess;
+  const missing = dos.name + '.' + dos.ext;
+  const win = $('#dlg-win'), led = $('#led');
+  // The drive's sounds in sound.js: s('step') plays diskStep, s('beep') diskBeep, and so on. Silent unless sound is on.
+  const s = (fn, ...a) => { try { sound?.['disk' + fn[0].toUpperCase() + fn.slice(1)]?.(...a); } catch { /* sound is optional */ } };
+
+  // ---------- nested paths: DOS's own message, then the working directory ----------
+  function renderPath() {
+    const box = $('#rec-path');
+    box.hidden = !dos.dirs.length;
+    if (dos.dirs.length) box.textContent = t('rec.pathNotFound', { dir: 'A:' + dos.dir });
+  }
+
+  // ---------- DIR ----------
+  function row(cells, label, onClick, cls = '') {
+    const b = el('button', { type: 'button', className: 'rec-file ' + cls });
+    b.setAttribute('aria-label', label);
+    for (const [k, v] of cells) b.append(el('span', { className: 'f-' + k, textContent: v }));
+    b.addEventListener('click', onClick);
+    return b;
+  }
+  function renderDir() {
+    const list = $('#rec-files');
+    list.replaceChildren();
+    for (const f of FILES) {
+      const label = f.route ? t('rec.labelPage', { file: `${f.name}.${f.ext}`, title: f.route.path === '/' ? t('home') : f.route.title })
+        : t('rec.labelReadme', { file: `${f.name}.${f.ext}` });
+      list.append(el('li', {}, row([['name', f.name.padEnd(8) + ' '], ['ext', f.ext.padEnd(3)], ['size', String(f.size).padStart(6)], ['date', DATE.padStart(10)], ['time', f.time]],
+        label, () => openFile(f))));
+    }
+    const bad = row([['name', dos.name.padEnd(8) + ' '], ['ext', dos.ext.padEnd(3)], ['size', '  ????'], ['date', '  sector 404'], ['note', 'BAD']],
+      t('rec.labelBad', { file: missing }), () => openSector(), 'bad');
+    $('.f-note', bad).classList.add('rec-blink');
+    list.append(el('li', {}, bad));
+    $('#rec-sum').textContent = `       ${FILES.length + 1} File(s)    404 bytes free`;
+  }
+
+  // ---------- the disk surface: one block per track side, swept once by the read head ----------
+  const map = $('#rec-map');
+  const cells = [];
+  for (let i = 0; i < TRACKS * SIDES; i++) cells.push(map.appendChild(el('i', { textContent: '\u2591' })));
+  const markBad = () => { cells[BAD_CELL].className = 'bad'; cells[BAD_CELL].textContent = 'B'; };
+  let swept = false;
+  async function sweep() {
+    if (swept) return;
+    swept = true;
+    if (rm()) { cells.forEach((c) => { c.className = 'read'; c.textContent = '\u2593'; }); markBad(); return; }
+    led?.classList.add('on');
+    for (let i = 0; i < cells.length; i++) {
+      cells[i].className = 'head';
+      if (i % 2 === 0) s('step');
+      if (i === BAD_CELL) { s('retry'); await wait(420); markBad(); s('beep'); continue; }
+      await wait(18);
+      cells[i].className = 'read';
+      cells[i].textContent = '\u2593';
+    }
+    led?.classList.remove('on');
+  }
+  // Sweep when the section first comes into view (it sits below the game), or at once with reduced motion.
+  if (rm() || !('IntersectionObserver' in window)) sweep();
+  else {
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); sweep(); } }, { threshold: 0.4 });
+    io.observe(map);
+  }
+  const inspectBtn = $('#rec-inspect');
+  inspectBtn.hidden = false;
+  inspectBtn.addEventListener('click', () => openSector());
+
