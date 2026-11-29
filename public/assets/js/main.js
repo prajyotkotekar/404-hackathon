@@ -120,3 +120,104 @@ const game = createGame(el.canvas, {
   exit() { announce(t('sulk')); go('/'); },
 }, { t });
 
+function startRound(m) {
+  mode = m;
+  round++;
+  stopRedirect();
+  for (const d of [el.dlgFound, el.dlgSwap]) if (d.open) d.close();
+  el.start.hidden = true;
+  el.again.hidden = true;
+  el.wrap.classList.add('playing');
+  document.querySelectorAll('.g-mode').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === m)));
+  el.meterLabel.textContent = t(m === 'seek' ? 'meterSeek' : 'meterHide');
+  el.meterBox.classList.toggle('danger', m === 'hide');
+  el.meterBox.dataset.level = 'none';
+  bars.forEach((b) => b.classList.remove('on'));
+  el.heat.textContent = '';
+  el.timer.hidden = m !== 'hide';
+  el.timer.textContent = fmtNum(45) + 's';
+  el.timer.classList.remove('urgent');
+  peeked = false;
+  el.redact.setAttribute('aria-expanded', 'false');
+  // The first round hides where this URL says; later rounds pick somewhere new.
+  game.start(m, { sneaky: el.sneaky.checked && m === 'seek', seed: round === 1 ? seed : Math.floor(Math.random() * 2 ** 31) });
+  setHint();
+  renderSpots();
+  toast(m === 'hide' ? t('runHide') : '');
+}
+
+function setHint() {
+  const room = game.hint();
+  el.redactText.textContent = mode === 'seek' && room ? t('side.room', { room }) : t('hideHint');
+}
+
+function showStart() {
+  if (game.phase === 'play' || game.phase === 'count') return;
+  el.start.hidden = false;
+  el.start.querySelectorAll('.g-big').forEach((b) => b.classList.toggle('suggested', b.dataset.mode === mode));
+}
+
+// One short line inside the box, above the room name; it fades after a few seconds.
+let toastT = 0;
+function toast(text) {
+  clearTimeout(toastT);
+  el.say.textContent = text;
+  el.say.classList.toggle('show', !!text);
+  if (text) toastT = setTimeout(() => el.say.classList.remove('show'), 4200);
+}
+
+// First round only: characters can be swapped while playing.
+function characterTip() {
+  if (store.tipChars) return;
+  store.tipChars = true;
+  persist();
+  setTimeout(() => toast(t('tipChars', { where: t(narrow.matches ? 'tipBelow' : 'tipLeft') })), 5000);
+}
+
+function renderSpots() {
+  el.spotList.textContent = '';
+  for (const s of game.spots) {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.append((s.exit ? t('exitDoor') : mode === 'seek' ? tr('look.' + s.key) : t('hideAt', { where: s.where })) + ' ');
+    const sm = document.createElement('small');
+    sm.textContent = s.room;
+    b.append(sm);
+    b.addEventListener('click', () => {
+      if (game.phase !== 'play' && game.phase !== 'count') startRound(mode);
+      game.goToSpot(s.i, true);
+      el.canvas.focus({ preventScroll: true });
+    });
+    li.append(b);
+    el.spotList.append(li);
+  }
+}
+
+// ---------- every way out to a real page goes through the portal ----------
+// The reward redirect, "Take me to …", Home, the nav and footer links, search results, EXIT, Back: the runner
+// stands up, sprints through the gate, the camera flies in after him, and the vortex drains away on the real
+// page (portal-go.js here, arrive.js there). With reduced motion, or if the module can't load, it's a plain
+// navigation.
+const REAL = new Set(['/', '/about', '/pricing', '/blog', '/contact']);
+const realPath = (href) => {
+  try {
+    const u = new URL(href, location.href);
+    const p = u.pathname.replace(/\.html$/, '').replace(/\/index$/, '/').replace(/(.)\/+$/, '$1');
+    return u.origin === location.origin && REAL.has(p) ? p : null;
+  } catch { return null; }
+};
+let portal = null, going = false;
+const loadPortal = () => (portal ||= import('./portal-go.js'));
+// navigate: how to get there once the vortex covers the screen (Back passes history.back)
+async function go(route, navigate = () => location.assign(route)) {
+  if (going) return;
+  going = true;
+  stopRedirect();
+  if (RM) { navigate(); return; }
+  let m;
+  try { m = await loadPortal(); } catch { navigate(); return; }
+  for (const d of [el.dlgFound, el.dlgSwap, el.dlgAttic]) if (d?.open) d.close();
+  announce(t('portalGo', { route }));
+  m.goThrough(route, { navigate, text: { skip: t('portalSkip') }, onStart: () => { game.destroy(); sound.setOn(false); } });
+}
