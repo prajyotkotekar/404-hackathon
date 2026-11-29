@@ -322,3 +322,125 @@ function smooth(pts) {
   return out;
 }
 
+// Walking distance from one cell to every other (for the hot/cold meter).
+function distField(from) {
+  const d = new Float32Array(NW * NH).fill(Infinity), q = heap();
+  if (from < 0) return d;
+  d[from] = 0; q.push(from, 0);
+  while (q.size) {
+    const c = q.pop();
+    neighbours(c, (n, w) => { const nd = d[c] + w * NAV; if (nd < d[n]) { d[n] = nd; q.push(n, nd); } });
+  }
+  return d;
+}
+
+// ---------- palette (flat cartoon colours, thick dark outlines, ice-blue light) ----------
+const C = {
+  ink: '#0b1626', void: '#03060f',
+  wallTop: '#1c2b43', wallRim: '#2b4062', wallFace: '#3a5475', wallSeam: '#2f4766', wallBase: '#22344e', trim: '#bfe3ff',
+  chkA: '#d3dce6', chkB: '#c0ccd9',
+  metalA: '#4c5a6d', metalB: '#57677c', metalSeam: '#3a4657',
+  woodA: '#ad7f52', woodB: '#a17549', woodSeam: '#7c5534',
+  corrA: '#8399b0', corrB: '#7287a0', hallA: '#76899f', hallB: '#687b91',
+  ice: '#7cc4ff', iceDeep: '#2f78c4', paper: '#eef4ff',
+};
+const FOG = 'rgba(1, 5, 14, 0.88)';
+
+// ---------- painting the map (once) ----------
+function rr(m, x, y, w, h, r) { m.beginPath(); if (m.roundRect) m.roundRect(x, y, w, h, r); else m.rect(x, y, w, h); }
+function drop(m, x, y, w, h) { m.fillStyle = 'rgba(4, 10, 22, .3)'; rr(m, x + 5, y + 7, w, h, 6); m.fill(); }
+function block(m, x, y, w, h, d, top, face) {
+  rr(m, x, y, w, h, 5); m.fillStyle = face; m.fill(); m.lineWidth = 3; m.strokeStyle = C.ink; m.stroke();
+  rr(m, x, y, w, h - d, 5); m.fillStyle = top; m.fill(); m.lineWidth = 2; m.stroke();
+}
+function circle(m, x, y, r, fill, stroke = C.ink, lw = 3) {
+  m.beginPath(); m.arc(x, y, r, 0, Math.PI * 2);
+  if (fill) { m.fillStyle = fill; m.fill(); }
+  if (stroke) { m.lineWidth = lw; m.strokeStyle = stroke; m.stroke(); }
+}
+function seeded(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+function paintFloors(m) {
+  AREAS.forEach(([id, tx, ty, tw, th], idx) => {
+    const X = tx * T, Y = ty * T, W = tw * T, H = th * T;
+    m.save(); m.beginPath(); m.rect(X, Y, W, H); m.clip();
+    if (id === 'lost') {
+      m.fillStyle = C.chkA; m.fillRect(X, Y, W, H);
+      m.translate(X + W / 2, Y + H / 2); m.rotate(Math.PI / 4);
+      m.fillStyle = C.chkB;
+      const s = 36;
+      for (let i = -14; i < 14; i++) for (let j = -14; j < 14; j++) if ((i + j) & 1) m.fillRect(i * s, j * s, s, s);
+    } else if (id === 'server') {
+      for (let y = Y; y < Y + H; y += T) for (let x = X; x < X + W; x += T) {
+        m.fillStyle = C.metalA; m.fillRect(x, y, T, T);
+        m.fillStyle = C.metalB; m.fillRect(x + 3, y + 3, T - 6, T - 6);
+        m.fillStyle = C.metalSeam;
+        for (const [a, b] of [[7, 7], [T - 7, 7], [7, T - 7], [T - 7, T - 7]]) { m.beginPath(); m.arc(x + a, y + b, 1.6, 0, 7); m.fill(); }
+      }
+    } else if (id === 'office') {
+      const ph = 16, len = 96;
+      for (let row = 0, y = Y; y < Y + H; y += ph, row++) {
+        m.fillStyle = row & 1 ? C.woodA : C.woodB; m.fillRect(X, y, W, ph);
+        m.fillStyle = C.woodSeam; m.fillRect(X, y + ph - 1.5, W, 1.5);
+        for (let x = X - ((row * 37) % len); x < X + W; x += len) m.fillRect(x, y, 1.5, ph);
+      }
+    } else {
+      const hall = id === 'hall';
+      m.fillStyle = hall ? C.hallA : C.corrA; m.fillRect(X, Y, W, H);
+      m.fillStyle = hall ? C.hallB : C.corrB;
+      const vertical = H > W;
+      if (vertical) for (let y = Y; y < Y + H; y += 20) m.fillRect(X, y, W, 2);
+      else for (let x = X; x < X + W; x += 20) m.fillRect(x, Y, 2, H);
+      // rails along the long sides
+      m.fillStyle = 'rgba(11, 22, 38, .25)';
+      if (vertical) { m.fillRect(X, Y, 5, H); m.fillRect(X + W - 5, Y, 5, H); } else { m.fillRect(X, Y, W, 5); m.fillRect(X, Y + H - 5, W, 5); }
+      if (idx === AREAS.length - 1) { // a faint guide line down the long hallway
+        m.strokeStyle = 'rgba(191, 227, 255, .35)'; m.lineWidth = 2; m.setLineDash([16, 14]);
+        m.beginPath(); m.moveTo(X + 10, Y + H / 2); m.lineTo(X + W - 10, Y + H / 2); m.stroke(); m.setLineDash([]);
+      }
+    }
+    m.restore();
+  });
+}
+
+function paintWalls(m) {
+  for (let ty = 0; ty < GH; ty++) for (let tx = 0; tx < GW; tx++) {
+    if (isFloor(tx, ty) || !nearFloor(tx, ty)) continue;
+    const x = tx * T, y = ty * T;
+    m.fillStyle = C.wallTop; m.fillRect(x, y, T + 0.5, T + 0.5);
+    if (isFloor(tx, ty + 1)) { // the face you see: north walls
+      m.fillStyle = C.wallFace; m.fillRect(x, y + 8, T + 0.5, T - 8);
+      m.fillStyle = C.wallSeam; m.fillRect(x + T / 2 - 1, y + 14, 2, T - 20);
+      m.fillStyle = C.wallBase; m.fillRect(x, y + T - 6, T + 0.5, 6);
+      m.fillStyle = 'rgba(124, 196, 255, .22)'; m.fillRect(x, y + 8, T + 0.5, 6);
+      m.fillStyle = C.trim; m.fillRect(x, y + 10, T + 0.5, 2);
+    }
+  }
+  // Rim where the hull meets space, then the thick outline around every floor.
+  m.lineCap = 'square';
+  m.beginPath();
+  for (let ty = 0; ty < GH; ty++) for (let tx = 0; tx < GW; tx++) {
+    if (isFloor(tx, ty) || !nearFloor(tx, ty)) continue;
+    const x = tx * T, y = ty * T, solidWall = (i, j) => !isFloor(i, j) && nearFloor(i, j);
+    if (!solidWall(tx, ty - 1) && !isFloor(tx, ty - 1)) { m.moveTo(x, y); m.lineTo(x + T, y); }
+    if (!solidWall(tx, ty + 1) && !isFloor(tx, ty + 1)) { m.moveTo(x, y + T); m.lineTo(x + T, y + T); }
+    if (!solidWall(tx - 1, ty) && !isFloor(tx - 1, ty)) { m.moveTo(x, y); m.lineTo(x, y + T); }
+    if (!solidWall(tx + 1, ty) && !isFloor(tx + 1, ty)) { m.moveTo(x + T, y); m.lineTo(x + T, y + T); }
+  }
+  m.strokeStyle = C.wallRim; m.lineWidth = 6; m.stroke();
+  m.strokeStyle = C.ink; m.lineWidth = 2.5; m.stroke();
+  m.beginPath();
+  for (let ty = 0; ty < GH; ty++) for (let tx = 0; tx < GW; tx++) {
+    if (!isFloor(tx, ty)) continue;
+    const x = tx * T, y = ty * T;
+    if (!isFloor(tx, ty - 1)) { m.moveTo(x, y); m.lineTo(x + T, y); }
+    if (!isFloor(tx, ty + 1)) { m.moveTo(x, y + T); m.lineTo(x + T, y + T); }
+    if (!isFloor(tx - 1, ty)) { m.moveTo(x, y); m.lineTo(x, y + T); }
+    if (!isFloor(tx + 1, ty)) { m.moveTo(x + T, y); m.lineTo(x + T, y + T); }
+  }
+  m.strokeStyle = C.ink; m.lineWidth = 4; m.stroke();
+}
+
