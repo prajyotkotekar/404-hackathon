@@ -752,3 +752,63 @@ function addDisc(P, x, y, r) {
   const k = Math.max(8, Math.min(28, Math.round(r * 0.9)));
   P.moveTo(x + r, y); for (let i = 1; i < k; i++) { const a = (i / k) * Math.PI * 2; P.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } P.closePath();
 }
+// A capsule from A to B (3D world points) added to Path2D P. keys: a constant radius, one profile, or { f, b }.
+// fw: the figure's forward direction on screen at this segment ([x, y], length 0..1 = how side-on we see it).
+// Every subpath winds the same way, so overlapping pieces join into one shape.
+const radiusAt = (keys, u) => (typeof keys === 'number' ? keys : Array.isArray(keys) ? profile(keys, u) : null);
+function addSeg(P, c, A, B, keys, k, fw = [0, 0]) {
+  const a = P3(c, A), b = P3(c, B); if (!a || !b) return;
+  const pa = ppu(c, A) * k, pb = ppu(c, B) * k;
+  const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1e-6, nx = -dy / L, ny = dx / L;
+  const lop = keys.f ? clamp(nx * fw[0] + ny * fw[1], -1, 1) : 0; // +: the left side (+n) is the front
+  const rs = (u, sgn) => {
+    const sc = lerp(pa, pb, u), one = radiusAt(keys, u);
+    if (one !== null) return one * sc;
+    const f = profile(keys.f, u), bk = profile(keys.b, u), m = (f + bk) / 2, w = lop * sgn;
+    return (w > 0 ? lerp(m, f, w) : lerp(m, bk, -w)) * sc;
+  };
+  const left = [], right = [];
+  const NS = Math.max(3, Math.min(12, Math.round(L / 14))); // steps along the limb: one per ~14 px on screen
+  for (let j = 0; j <= NS; j++) { const u = j / NS, x = a[0] + dx * u, y = a[1] + dy * u, rl = rs(u, 1), rr = rs(u, -1); left.push([x + nx * rl, y + ny * rl]); right.push([x - nx * rr, y - ny * rr]); }
+  const poly = [...left, ...right.reverse()];
+  let area = 0; for (let j = 0; j < poly.length; j++) { const p = poly[j], q = poly[(j + 1) % poly.length]; area += p[0] * q[1] - q[0] * p[1]; }
+  if (area < 0) poly.reverse();
+  P.moveTo(poly[0][0], poly[0][1]); for (let j = 1; j < poly.length; j++) P.lineTo(poly[j][0], poly[j][1]); P.closePath();
+  addDisc(P, a[0], a[1], (rs(0, 1) + rs(0, -1)) / 2); addDisc(P, b[0], b[1], (rs(1, 1) + rs(1, -1)) / 2);
+}
+// A body lofted along the spine from hip to neck: at each u a cross-section, an oval whose half-width (sideways,
+// z) and front and back depths (along the body's forward) follow profiles. Every ring and every band between
+// neighbouring rings is added as a positively wound polygon, so together they fill the body's true silhouette from
+// any camera angle: broad back and narrow waist from behind, chest and glutes side-on.
+const LOFT_U = [-0.24, -0.2, -0.15, -0.08, 0.02, 0.14, 0.26, 0.38, 0.5, 0.62, 0.72, 0.8, 0.87, 0.93, 0.97, 1];
+function addPoly(P, poly) {
+  let area = 0; for (let j = 0; j < poly.length; j++) { const p = poly[j], q = poly[(j + 1) % poly.length]; area += p[0] * q[1] - q[0] * p[1]; }
+  if (Math.abs(area) < 1e-3) return;
+  if (area < 0) poly = poly.slice().reverse();
+  P.moveTo(poly[0][0], poly[0][1]); for (let j = 1; j < poly.length; j++) P.lineTo(poly[j][0], poly[j][1]); P.closePath();
+}
+function addLoft(P, c, w3, hip, neck, body, yaw = () => 0) {
+  const dx = neck[0] - hip[0], dy = neck[1] - hip[1], L = Math.hypot(dx, dy) || 1, fx = -dy / L, fy = dx / L; // forward, across the spine
+  const rings = LOFT_U.map((u) => {
+    const cx = hip[0] + dx * u, cy = hip[1] + dy * u, w = profile(body.w, u), df = profile(body.f, u), db = profile(body.b, u), ring = [];
+    for (let j = 0; j < 14; j++) {
+      const a = (j / 14) * Math.PI * 2, ca = Math.cos(a), d = ca >= 0 ? df : db, F0 = ca * d, Z0 = Math.sin(a) * w;
+      const cs = Math.cos(yaw(u)), sn = Math.sin(yaw(u)), F = F0 * cs - Z0 * sn, Z = F0 * sn + Z0 * cs; // twisted about the spine
+      const q = P3(c, w3([cx + fx * F, cy + fy * F], Z)); if (!q) return null;
+      ring.push(q);
+    }
+    return ring;
+  });
+  if (rings.some((r) => !r)) return;
+  // Each stretch between two neighbouring rings is the convex hull of both: the same silhouette as every ring and
+  // band added one by one, in 15 convex pieces instead of over 400, which is what made the outline pass slow.
+  for (let i = 0; i + 1 < rings.length; i++) addPoly(P, hull([...rings[i], ...rings[i + 1]]));
+}
+// Convex hull of 2D points (monotone chain), counter-clockwise.
+function hull(pts) {
+  const p = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], up = [];
+  for (const q of p) { while (lo.length > 1 && cross(lo.at(-2), lo.at(-1), q) <= 0) lo.pop(); lo.push(q); }
+  for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (up.length > 1 && cross(up.at(-2), up.at(-1), q) <= 0) up.pop(); up.push(q); }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+}
