@@ -242,3 +242,89 @@ for (const [what, sel, route] of [['the nav link About', 'header nav a[href="/ab
   ok(!errors.length, `no console errors (${what}): ` + errors.join(' | '));
   await ctx.close();
 }
+{
+  // Back: arrive on the 404 from /pricing's broken link, press the page's Back button, land on /pricing through it.
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(BASE + '/pricing', { waitUntil: 'networkidle' });
+  await page.click('a[href="/broken-link-on-purpose"]');
+  await page.waitForURL('**/broken-link-on-purpose');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('#g-start').hidden || document.querySelector('.tour, .g-tour-offer'), null, { timeout: 8000 }).catch(() => {});
+  await page.keyboard.press('Escape');
+  await page.click('#back');
+  const p = await portalTo(page);
+  await page.waitForURL('**/pricing', { timeout: 20000, waitUntil: 'commit' }).catch(() => {});
+  const arrived = await page.waitForSelector('.portal-arrive', { state: 'attached', timeout: 4000 }).then(() => true, () => false);
+  ok(p.up && !p.pill && new URL(page.url()).pathname === '/pricing' && arrived, `Back goes through the portal to the page you came from (no route label, arrived ${arrived})`);
+  await page.waitForTimeout(2500);
+  await page.goBack();
+  await page.waitForTimeout(1500);
+  const fresh = await page.evaluate(() => ({ ov: !!document.querySelector('.portal-ov'), on: document.documentElement.classList.contains('portal-on') }));
+  ok(!fresh.ov && !fresh.on, 'the browser\'s back to the 404 afterwards shows a fresh page, not a frozen vortex');
+  ok(!errors.length, 'no console errors (Back): ' + errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { ctx, page } = await open('/zzqqx-nothing?test&notour');
+  await findIt(page);
+  ok((await page.isHidden('#found-redirect')) && (await page.getAttribute('#take-me', 'href')) === '/', 'no guess: no countdown, the dialog offers Home');
+  await ctx.close();
+}
+
+// ---------- 4. losing in "You hide" ----------
+console.log('4. You hide: walking into the seeker ends in the caught dialog');
+{
+  const { ctx, page, errors } = await open('/blgo?test&notour');
+  await page.click('.g-card [data-mode="hide"]');
+  await page.waitForTimeout(1500);
+  await shot(page, 'hide-count');
+  let caught = false;
+  for (let k = 0; k < 80 && !caught; k++) {
+    await page.evaluate(() => { const d = window.__game.debug(); window.__game.walkTo(d.page.x, d.page.y); });
+    await page.waitForTimeout(300);
+    caught = await page.isVisible('#dlg-swap[open]');
+  }
+  await page.waitForTimeout(300);
+  await shot(page, 'caught-dialog', '#dlg-swap');
+  ok(caught && /Found you/.test(await page.textContent('#swap-title')), 'caught: ' + (await page.textContent('#swap-title')));
+  ok(await page.isHidden('#swap-redirect'), 'losing does not redirect');
+  ok(!errors.length, 'no console errors (hide): ' + errors.join(' | '));
+  await ctx.close();
+}
+
+// ---------- 5. the guide ----------
+console.log('5. The guide');
+for (const [w, h, tag] of [[1440, 900, 'laptop'], [390, 844, 'phone']]) {
+  const { ctx, page, errors } = await open('/pricng?test', { viewport: { width: w, height: h } });
+  await page.waitForSelector('.tour-pop:not([hidden])', { timeout: 4000 }).catch(() => {});
+  ok(!(await page.isHidden('.tour-pop')), `${tag}: first visit offers the guide`);
+  await page.screenshot({ path: path.join(SHOTS, `guide-offer-${tag}.png`) });
+  await page.click('#tour-next');
+  let steps = 0;
+  for (; steps < 12; steps++) {
+    await page.waitForTimeout(900);
+    const r = await page.evaluate(() => {
+      const p = document.querySelector('.tour-pop').getBoundingClientRect();
+      return { inView: p.left >= 0 && p.top >= 0 && p.right <= innerWidth && p.bottom <= innerHeight, ring: !document.querySelector('.tour-ring').hidden, label: document.querySelector('#tour-label').textContent, last: document.querySelector('#tour-next').textContent === 'Done' };
+    });
+    ok(r.inView && r.ring, `${tag}: ${r.label} on screen with its ring`);
+    if (tag === 'laptop') await page.screenshot({ path: path.join(SHOTS, `guide-step${steps + 1}.png`) });
+    await page.click('#tour-next');
+    if (r.last) break;
+  }
+  ok(steps === 7 && (await page.isHidden('.tour-pop')), `${tag}: 8 steps, Done closes it`);
+  await page.click('#guide-btn');
+  await page.waitForTimeout(600);
+  await page.keyboard.press('Escape');
+  ok(await page.isHidden('.tour-pop'), `${tag}: the Guide button reopens it and Escape closes it`);
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(1500);
+  ok(await page.isHidden('.tour-pop'), `${tag}: the offer is not repeated`);
+  ok(!errors.length, `no console errors (${tag} guide): ` + errors.join(' | '));
+  await ctx.close();
+}
+
