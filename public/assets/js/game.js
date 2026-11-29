@@ -682,3 +682,110 @@ function ovalEyes(m, x, y, gap, look, color = C.ink, h = 3.2) {
 const bobOf = (c, o, k = 2.5) => (c.moving && !o.rm ? Math.abs(Math.sin(c.phase)) * k : 0);
 const hoverOf = (c, o) => (o.rm ? 0 : Math.sin(o.t * 3 + c.x * 0.013) * 2.5);
 
+export const CHARACTERS = {
+  ghost: {
+    name: 'Ghost', blurb: 'A lost sheet that floats instead of walking.',
+    draw(m, c, o) {
+      const hv = hoverOf(c, o), x = c.x, top = c.y - 48 + hv, bot = c.y - 12 + hv;
+      shade(m, x, c.y, 12 - hv * 0.4);
+      const w = o.rm ? 0 : Math.sin(o.t * 8) * 2;
+      m.beginPath(); m.moveTo(x - 15, bot); m.lineTo(x - 15, top + 15); m.arc(x, top + 15, 15, Math.PI, 0); m.lineTo(x + 15, bot);
+      for (let k = 0; k < 3; k++) { const x0 = x + 15 - k * 10; m.quadraticCurveTo(x0 - 5, bot + 7 + (k % 2 ? w : -w), x0 - 10, bot); }
+      m.closePath(); m.fillStyle = '#f4f8ff'; m.fill(); m.lineWidth = 3.5; m.strokeStyle = C.ink; m.lineJoin = 'round'; m.stroke(); m.lineJoin = 'miter';
+      if (o.back) return;
+      const look = c.face * 2;
+      ovalEyes(m, x, top + 16, 5, look);
+      m.beginPath(); m.ellipse(x + look, top + 25, 2, 2.6, 0, 0, 7); m.fillStyle = C.ink; m.fill();
+      m.fillStyle = 'rgba(124, 196, 255, .45)';
+      for (const dx of [-9, 9]) { m.beginPath(); m.ellipse(x + dx + look, top + 21, 3, 1.6, 0, 0, 7); m.fill(); }
+    },
+  },
+  bot: {
+    name: 'Crawler', blurb: 'A little search bot that crawls the web for lost pages.',
+    draw(m, c, o) {
+      const b = bobOf(c, o, 1.5), x = c.x, y = c.y, look = c.face * 1.5;
+      shade(m, x, y, 17);
+      for (const dx of [-16, 4]) {
+        rr(m, x + dx, y - 11, 12, 10, 3); m.fillStyle = '#1b2b44'; m.fill(); m.lineWidth = 2; m.strokeStyle = C.ink; m.stroke();
+        m.fillStyle = '#5d6e85'; const off = c.moving && !o.rm ? (c.phase * 2) % 4 : 0;
+        for (let k = 0; k < 3; k++) m.fillRect(x + dx + 2 + ((k * 4 + off) % 10), y - 9, 1.5, 6);
+      }
+      m.strokeStyle = C.ink; m.lineWidth = 2.5; m.beginPath(); m.moveTo(x, y - 41 - b); m.lineTo(x + c.face * 3, y - 52 - b); m.stroke();
+      const blink = o.rm ? 1 : 0.55 + 0.45 * Math.sin(o.t * 5);
+      circle(m, x + c.face * 3, y - 53 - b, 3.5, `rgba(124, 196, 255, ${blink})`, C.ink, 2);
+      rr(m, x - 17, y - 42 - b, 34, 32, 8); m.fillStyle = '#a9bdd1'; m.fill(); m.lineWidth = 3.5; m.strokeStyle = C.ink; m.stroke();
+      rr(m, x - 13, y - 39 - b, 26, 5, 2); m.fillStyle = '#cbdbeb'; m.fill();
+      rr(m, x - 12, y - 33 - b, 24, 15, 3); m.fillStyle = '#0e2a4a'; m.fill(); m.lineWidth = 2; m.stroke();
+      if (o.back) { m.fillStyle = '#2a3a50'; for (let k = 0; k < 3; k++) m.fillRect(x - 8, y - 30 - b + k * 4, 16, 1.5); return; }
+      m.fillStyle = C.ice;
+      m.fillRect(x - 7 + look, y - 29 - b, 4, 6); m.fillRect(x + 3 + look, y - 29 - b, 4, 6);
+      m.fillRect(x - 3 + look, y - 21 - b, 6, 1.5);
+    },
+  },
+  cat: {
+    name: 'Night cat', blurb: 'Sees in the dark. Lands on its feet. Ignores your URL.',
+    draw(m, c, o) {
+      const b = bobOf(c, o, 1.8), x = c.x, y = c.y, f = c.face, fur = '#3b4559';
+      shade(m, x, y, 18);
+      const sway = o.rm ? 0 : Math.sin(o.t * 3) * 4;
+      m.lineCap = 'round';
+      m.beginPath(); m.moveTo(x - f * 11, y - 17 - b); m.quadraticCurveTo(x - f * 24, y - 20, x - f * 20 + sway, y - 38);
+      m.strokeStyle = C.ink; m.lineWidth = 8; m.stroke(); m.strokeStyle = fur; m.lineWidth = 4.5; m.stroke();
+      m.lineCap = 'butt';
+      const s = c.moving && !o.rm ? Math.sin(c.phase) * 2.5 : 0;
+      for (const [dx, ds] of [[-10, s], [-3, -s], [4, s], [10, -s]]) { rr(m, x + dx - 2.5, y - 10 + ds, 5, 9, 2.5); m.fillStyle = fur; m.fill(); m.lineWidth = 2; m.strokeStyle = C.ink; m.stroke(); }
+      m.beginPath(); m.ellipse(x - f * 2, y - 16 - b, 15, 9.5, 0, 0, 7); m.fillStyle = fur; m.fill(); m.lineWidth = 3; m.strokeStyle = C.ink; m.stroke();
+      const hx = x + f * 6, hy = y - 31 - b;
+      for (const dx of [-7, 7]) {
+        m.beginPath(); m.moveTo(hx + dx - 4, hy - 6); m.lineTo(hx + dx * 1.15, hy - 17); m.lineTo(hx + dx + 4 * Math.sign(dx), hy - 4); m.closePath();
+        m.fillStyle = fur; m.fill(); m.lineWidth = 2.5; m.stroke();
+        if (!o.back) { m.beginPath(); m.moveTo(hx + dx - 1.5, hy - 7); m.lineTo(hx + dx * 1.1, hy - 13); m.lineTo(hx + dx + 1.5 * Math.sign(dx), hy - 6); m.closePath(); m.fillStyle = '#e8a0a8'; m.fill(); }
+      }
+      circle(m, hx, hy, 11.5, fur, C.ink, 3);
+      if (o.back) return;
+      m.beginPath(); m.ellipse(hx + f * 1.5, hy + 5, 5.5, 3.5, 0, 0, 7); m.fillStyle = '#e9eef5'; m.fill();
+      for (const dx of [-4.5, 4.5]) {
+        m.save(); m.shadowColor = '#ffd166'; m.shadowBlur = 6;
+        m.beginPath(); m.ellipse(hx + dx + f * 1.5, hy - 2, 2.8, 3.4, 0, 0, 7); m.fillStyle = '#ffd166'; m.fill(); m.restore();
+        m.fillStyle = C.ink; m.fillRect(hx + dx + f * 1.5 - 0.7, hy - 4.5, 1.4, 5);
+      }
+      m.fillStyle = '#e8a0a8'; m.beginPath(); m.arc(hx + f * 1.5, hy + 3.5, 1.3, 0, 7); m.fill();
+    },
+  },
+  moth: {
+    name: 'Moth', blurb: 'Drawn to light, which is a problem in hide and seek.',
+    draw(m, c, o) {
+      const hv = hoverOf(c, o), x = c.x, y = c.y - 4 + hv;
+      shade(m, x, c.y, 11);
+      const flap = o.rm ? 1 : 0.6 + 0.4 * Math.abs(Math.sin(o.t * (c.moving ? 16 : 5)));
+      for (const sd of [-1, 1]) {
+        m.save(); m.translate(x + sd * 12 * flap, y - 30); m.rotate(sd * -0.35);
+        m.beginPath(); m.ellipse(0, 0, 13 * flap, 9, 0, 0, 7); m.fillStyle = '#cdbb94'; m.fill(); m.lineWidth = 2.5; m.strokeStyle = C.ink; m.stroke();
+        circle(m, sd * 3 * flap, 0, 3.2, C.ice, C.ink, 1.5);
+        m.restore();
+        m.save(); m.translate(x + sd * 9 * flap, y - 18); m.rotate(sd * 0.4);
+        m.beginPath(); m.ellipse(0, 0, 8 * flap, 6, 0, 0, 7); m.fillStyle = '#b9a67e'; m.fill(); m.lineWidth = 2.5; m.strokeStyle = C.ink; m.stroke();
+        m.restore();
+      }
+      m.beginPath(); m.ellipse(x, y - 22, 7.5, 13, 0, 0, 7); m.fillStyle = '#eadfc4'; m.fill(); m.lineWidth = 3; m.strokeStyle = C.ink; m.stroke();
+      m.strokeStyle = 'rgba(11, 22, 38, .35)'; m.lineWidth = 1.5;
+      for (let k = 0; k < 3; k++) { m.beginPath(); m.moveTo(x - 5, y - 18 + k * 5); m.lineTo(x + 5, y - 18 + k * 5); m.stroke(); }
+      m.strokeStyle = C.ink; m.lineWidth = 1.8;
+      for (const sd of [-1, 1]) { m.beginPath(); m.moveTo(x + sd * 3, y - 41); m.quadraticCurveTo(x + sd * 6, y - 50, x + sd * 11, y - 50); m.stroke(); }
+      circle(m, x, y - 37, 7, '#eadfc4', C.ink, 2.5);
+      if (!o.back) ovalEyes(m, x, y - 37, 3, c.face, C.ink, 2.6);
+    },
+  },
+  floppy: {
+    name: 'Floppy', blurb: 'A 1.44 MB disk that saved the page once and lost it.',
+    draw(m, c, o) {
+      const b = bobOf(c, o), x = c.x, y = c.y;
+      shade(m, x, y); legs(m, x, y, c.phase, c.moving, o.rm);
+      rr(m, x - 15, y - 44 - b, 30, 33, 3); m.fillStyle = '#2f6fb8'; m.fill(); m.lineWidth = 3.5; m.strokeStyle = C.ink; m.stroke();
+      rr(m, x - 9, y - 44 - b, 17, 11, 1.5); m.fillStyle = '#c9d2dc'; m.fill(); m.lineWidth = 2; m.stroke();
+      m.fillStyle = C.ink; m.fillRect(x + 2, y - 42 - b, 3.5, 7);
+      rr(m, x - 11, y - 29 - b, 22, 15, 2); m.fillStyle = o.back ? '#1f4f86' : '#f2f2f2'; m.fill(); m.lineWidth = 1.5; m.stroke();
+      if (o.back) return;
+      ovalEyes(m, x, y - 22 - b, 4.5, c.face * 1.2, C.ink, 2.8);
+    },
+  },
