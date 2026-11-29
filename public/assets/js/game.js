@@ -1356,3 +1356,108 @@ export function createGame(canvas, cb = {}, opts = {}) {
     else if (p.draw === 'door') ctx.rect(p.r[0] + 2, p.r[1] + 16, p.r[2] - 4, 44);
     else ctx.rect(p.r[0] - 4, p.r[1] - 4, p.r[2] + 8, p.r[3] + 8);
     ctx.stroke(); ctx.restore();
+  }
+  function corner(x, y) {
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 12, y - 3); ctx.lineTo(x + 6, y + 9); ctx.closePath();
+    ctx.fillStyle = C.paper; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = C.ink; ctx.stroke();
+  }
+  function speech(x, y, text, alpha) {
+    ctx.save(); ctx.globalAlpha = Math.max(0, alpha);
+    rr(ctx, x - 16, y - 14, 32, 22, 8); ctx.fillStyle = '#f6faff'; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = C.ink; ctx.stroke();
+    ctx.fillStyle = C.ink; ctx.font = '18px "IBM MDA", monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, x, y - 3);
+    ctx.restore();
+  }
+  function exitSign() {
+    const x = 1145, y = 49;
+    ctx.save();
+    rr(ctx, x - 20, y - 7, 40, 14, 2); ctx.fillStyle = '#04121f'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = C.ink; ctx.stroke();
+    ctx.shadowColor = C.ice; ctx.shadowBlur = 10 * dpr; ctx.fillStyle = '#dff1ff';
+    ctx.font = '13px "IBM MDA", monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('EXIT →', x, y + 1);
+    ctx.restore();
+  }
+
+  // ----- input -----
+  const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down' };
+  function key(code, down) {
+    const k = KEYMAP[code];
+    if (!k) return false;
+    if (down) keys.add(k); else keys.delete(k);
+    return playable();
+  }
+  function toWorld(cx, cy) {
+    const r = canvas.getBoundingClientRect();
+    const vw = viewW, vh = viewH();
+    return { x: cam.x - vw / 2 + ((cx - r.left) * dpr) / scale, y: cam.y - vh / 2 + ((cy - r.top) * dpr) / scale };
+  }
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!playable()) return;
+    sound.wake();
+    canvas.setPointerCapture?.(e.pointerId);
+    const r = canvas.getBoundingClientRect();
+    Object.assign(stick, { id: e.pointerId, x0: (e.clientX - r.left) * dpr, y0: (e.clientY - r.top) * dpr, cx: e.clientX, cy: e.clientY, vx: 0, vy: 0,
+      t0: performance.now(), moved: false, touch: e.pointerType !== 'mouse', on: true });
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!stick.on || e.pointerId !== stick.id) return;
+    const r = canvas.getBoundingClientRect();
+    const x = (e.clientX - r.left) * dpr, y = (e.clientY - r.top) * dpr;
+    if (!stick.moved && Math.hypot(x - stick.x0, y - stick.y0) > 10 * dpr) stick.moved = true;
+    if (!stick.moved) return;
+    if (stick.touch) {
+      // a joystick that appears wherever your thumb lands
+      const R = 46 * dpr, dx = x - stick.x0, dy = y - stick.y0, d = Math.hypot(dx, dy) || 1, m = Math.min(1, d / R);
+      stick.vx = (dx / d) * m; stick.vy = (dy / d) * m;
+    } else {
+      // mouse held down: walk toward the pointer
+      const w = toWorld(e.clientX, e.clientY), dx = w.x - you.x, dy = w.y - (you.y - 20), d = Math.hypot(dx, dy) || 1;
+      const m = Math.min(1, d / 60);
+      stick.vx = (dx / d) * m; stick.vy = (dy / d) * m;
+    }
+  });
+  const release = (e) => {
+    if (!stick.on || e.pointerId !== stick.id) return;
+    const tap = !stick.moved && performance.now() - stick.t0 < 400;
+    stick.on = false; stick.vx = stick.vy = 0;
+    if (tap) { const w = toWorld(e.clientX, e.clientY); walkTo(w.x, w.y); }
+  };
+  canvas.addEventListener('pointerup', release);
+  canvas.addEventListener('pointercancel', (e) => { if (e.pointerId === stick.id) { stick.on = false; stick.vx = stick.vy = 0; } });
+
+  // ----- loop -----
+  let raf = 0, last = performance.now(), onScreen = true;
+  const io = new IntersectionObserver(([en]) => { onScreen = en.isIntersecting; });
+  io.observe(canvas);
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (onScreen && BW > 1 && !paused) { update(dt); render(); }
+    raf = requestAnimationFrame(frame);
+  }
+  const ro = new ResizeObserver(() => resize());
+  ro.observe(canvas);
+  Object.assign(you, { x: 960, y: 600 });
+  resize();
+  you.light = R_YOU;
+  raf = requestAnimationFrame(frame);
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && g.phase === 'play' && g.mode === 'seek' && page.hidden) relocate('away');
+  });
+
+  return {
+    start, act: () => act(), key, goToSpot, walkTo, resize,
+    get spots() { return SPOTS.map(({ i, key: k, name, area, exit }) => ({ i, key: k, name, area, exit, where: tr('where.' + k), room: tr('room.' + area) })); },
+    setCandle(v) { candle = !!v; },
+    setLook(v) { look = { ...look, ...v }; },
+    setNotes(list) { notes = list; if (ms) paintMapSoon(); },
+    // pause(true): stop drawing (nothing to see under the opening); pause(false): catch up and carry on
+    pause(v) { paused = !!v; if (!paused && mapDirty) { mapDirty = false; paintMap(); } },
+    reset() { g.phase = 'idle'; you.hidden = false; page.hidden = true; page.light = 0; Object.assign(you, { x: 960, y: 600, path: null }); snapCam(); },
+    get phase() { return g.phase; },
+    get mode() { return g.mode; },
+    hint() { return g.mode === 'seek' && page.spot >= 0 ? tr('room.' + SPOTS[page.spot].area) : null; },
+    debug: () => ({ phase: g.phase, mode: g.mode, you: { x: you.x, y: you.y, hidden: you.hidden }, page: { x: page.x, y: page.y, hidden: page.hidden, spot: page.spot, light: page.light }, ai: ai.state, heat: g.heat, reach: g.reach }),
+    destroy() { cancelAnimationFrame(raf); io.disconnect(); ro.disconnect(); },
+  };
+}
+
