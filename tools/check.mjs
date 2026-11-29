@@ -407,14 +407,25 @@ console.log('7. The Séance look, the error box, the way to the page you meant')
     return {
       look: document.documentElement.dataset.look,
       neon: document.fonts.check("100px 'Tilt Neon'", '404') && /Tilt Neon/.test(getComputedStyle(document.querySelector('.digits')).fontFamily),
-      filter: getComputedStyle(document.querySelector('#game')).filter,
+      // the room in the look's colours: a CSS filter on the canvas, or (game.js) the tint baked into what it draws
+      tinted: (() => {
+        const g = document.querySelector('#game');
+        if (getComputedStyle(g).filter !== 'none') return true;
+        const c = document.createElement('canvas'); c.width = 64; c.height = 48;
+        const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(g, 0, 0, 64, 48);
+        const d = x.getImageData(0, 0, 64, 48).data; let r = 0, b = 0;
+        for (let i = 0; i < d.length; i += 4) { r += d[i]; b += d[i + 2]; }
+        return r > b * 1.15; // the ice-blue room has more blue than red; tinted, it's red
+      })(),
+      glass: document.querySelector('.stage-wrap').classList.contains('glass-drawn'),
       fx: !!document.querySelector('.haunt-fx'), sw: document.documentElement.scrollWidth, pairs,
     };
   });
   const checkLook = (m, want) => {
     ok(m.look === want, `look ${want}: set before paint (data-look="${m.look}")`);
     ok(m.neon, `look ${want}: the big 404 is still the Tilt Neon tube`);
-    ok(m.filter !== 'none', `look ${want}: the game room is shown through the look's filter`);
+    ok(m.tinted, `look ${want}: the game room is shown in the look's colours`);
+    ok(m.glass, `look ${want}: the glass over the room is drawn in the canvas (.stage-top hidden)`);
     ok(m.fx, `look ${want}: the horror layer is there`);
     for (const [n, f, b, r] of m.pairs) ok(r >= 4.5, `look ${want}: contrast, ${n}: ${f} on ${b} = ${r.toFixed(2)}:1 (AA needs 4.5)`);
   };
