@@ -386,84 +386,69 @@ console.log('6. Characters, Hindi, reduced motion');
   await ctx.close();
 }
 
-// ---------- 7. the Old Computer world ----------
-console.log('7. Old Computer: the look, the critical-error box, RECOVER');
+// ---------- 7. the haunted looks and the error box ----------
+console.log('7. The Séance look, the error box, the way to the page you meant');
 {
-  // The look: the card's font is loaded for the text; the big 404 is the Tilt Neon sign (only its glyphs come
-  // from Google Fonts); the game room draws in its own ice-blue colours (no filter).
-  const requests = [];
+  // The Séance look (haunt.css): set before paint, keeps the Tilt Neon 404, shows the game in red through its
+  // filter, and every text pair is AA.
   const { ctx, page, errors } = await open('/pricng?test&notour');
-  page.on('request', (r) => requests.push(r.url()));
-  await page.reload({ waitUntil: 'networkidle' });
   await page.keyboard.press('Escape');
-  const look = await page.evaluate(async () => {
+  const measure = (pg) => pg.evaluate(async () => {
     await document.fonts.load("100px 'Tilt Neon'", '404');
-    return {
-      font: document.fonts.check("16px 'IBM MDA'"),
-      family: getComputedStyle(document.body).fontFamily,
-      neon: document.fonts.check("100px 'Tilt Neon'", '404'),
-      digits: getComputedStyle(document.querySelector('.digits')).fontFamily,
-      filter: getComputedStyle(document.querySelector('#game')).filter,
-      bg: getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),
-      text: getComputedStyle(document.documentElement).getPropertyValue('--text').trim(),
-    };
-  });
-  ok(look.font && /IBM MDA/.test(look.family), `the text-mode font is loaded and used (${look.family.split(',')[0]})`);
-  ok(look.neon && /^"?Tilt Neon/.test(look.digits), `the big 404 is the Tilt Neon sign (${look.digits.split(',')[0]})`);
-  const gf = requests.filter((u) => /fonts\.googleapis/.test(u));
-  ok(gf.length === 1 && /family=Tilt\+Neon&text=404/.test(gf[0]), `Google Fonts: one request, Tilt Neon's 4 and 0 only (${gf.length})`);
-  ok(look.bg === '#000000' && look.text === '#7cc4ff', `ice-blue phosphor on black (${look.text} on ${look.bg})`);
-  ok(look.filter === 'none', `the game room draws in its own ice-blue colours (filter: ${look.filter})`);
-
-  // Contrast: every text colour on the screen, and reverse video, measured from the page's own tokens.
-  const pairs = await page.evaluate(() => {
-    const v = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+    const cs = getComputedStyle(document.documentElement), v = (n) => cs.getPropertyValue(n).trim();
     const lum = (hex) => {
       const c = hex.replace('#', '').match(/../g).map((x) => parseInt(x, 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
       return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
     };
     const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-    const bg = v('--bg');
-    return [['normal text', v('--text'), bg], ['intense text', v('--intense'), bg], ['dim text', v('--muted'), bg],
-      ['reverse video (menu bar, buttons)', bg, v('--text')], ['focus and hover', bg, v('--intense')]].map(([n, f, b]) => [n, f, b, ratio(f, b)]);
+    const pairs = [['text', v('--text'), v('--bg')], ['intense', v('--intense'), v('--bg')], ['dim', v('--muted'), v('--bg')],
+      ['text in windows', v('--text'), v('--bg-2')], ['dim in windows', v('--muted'), v('--bg-2')],
+      ['button text', v('--on-accent'), v('--accent-deep')], ['the bad file', v('--accent'), v('--bg')]].map(([n, f, b]) => [n, f, b, ratio(f, b)]);
+    return {
+      look: document.documentElement.dataset.look,
+      neon: document.fonts.check("100px 'Tilt Neon'", '404') && /Tilt Neon/.test(getComputedStyle(document.querySelector('.digits')).fontFamily),
+      filter: getComputedStyle(document.querySelector('#game')).filter,
+      fx: !!document.querySelector('.haunt-fx'), sw: document.documentElement.scrollWidth, pairs,
+    };
   });
-  for (const [n, f, b, r] of pairs) ok(r >= 4.5, `contrast, ${n}: ${f} on ${b} = ${r.toFixed(2)}:1 (AA needs 4.5)`);
+  const checkLook = (m, want) => {
+    ok(m.look === want, `look ${want}: set before paint (data-look="${m.look}")`);
+    ok(m.neon, `look ${want}: the big 404 is still the Tilt Neon tube`);
+    ok(m.filter !== 'none', `look ${want}: the game room is shown through the look's filter`);
+    ok(m.fx, `look ${want}: the horror layer is there`);
+    for (const [n, f, b, r] of m.pairs) ok(r >= 4.5, `look ${want}: contrast, ${n}: ${f} on ${b} = ${r.toFixed(2)}:1 (AA needs 4.5)`);
+  };
+  checkLook(await measure(page), 'seance');
+  // Only the Séance look ships: no other looks, no look switcher, the old pixel font is gone
+  ok(await page.evaluate(() => !document.querySelector('.haunt-switch') && ![...document.styleSheets].some((sh) => { try { return [...sh.cssRules].some((r) => /nitrate|data-look="rain"|IBM MDA/.test(r.cssText)); } catch { return false; } })),
+    'only the Séance look: no switcher, no other looks, no old pixel font');
 
-  // RECOVER: the files that survived, the operator's note, the bad sector.
-  await page.locator('#recover').scrollIntoViewIfNeeded();
-  const rows = await page.$$eval('#rec-files .rec-file', (bs) => bs.map((b) => b.getAttribute('aria-label')));
-  ok(rows.length === 7 && rows.some((r) => /README\.TXT/.test(r)) && /PRICNG\.HTM, the page you asked for/.test(rows.at(-1)), `DIR lists 5 pages, README and the missing file (${rows.length} rows)`);
-  await page.getByRole('button', { name: /README\.TXT/ }).focus();
-  await page.keyboard.press('Enter');
-  const win = page.locator('#dlg-win');
-  ok(await win.isVisible() && /A:\\PRICNG\.HTM/.test(await win.innerText()), "the operator's README remembers the missing file's name");
-  await page.keyboard.press('Escape');
-  ok(!(await win.isVisible()) && await page.evaluate(() => /README/.test(document.activeElement.getAttribute('aria-label') || '')), 'Esc closes it and focus returns to the row');
-  await page.click('#rec-inspect');
-  await page.waitForSelector('#dlg-win .result p', { timeout: 6000 });
-  await page.waitForTimeout(300);
-  await page.screenshot({ path: path.join(SHOTS, 'recover-inspect.png') });
-  const res = await win.innerText();
-  ok(/RECOVER read \d+ of 10/.test(res) && /PRICING\.HTM/.test(res), 'inspecting sector 404 rebuilds the name and finds PRICING.HTM');
-  // About a third of the bytes are lost, so look for any 3 characters in a row from what the sector held.
-  const held = 'You asked for /pricng<TITLE>PRICNG.HTM';
-  const runs = [...Array(held.length - 2).keys()].filter((i) => res.includes(held.slice(i, i + 3)));
-  ok(runs.length >= 3, `the hex dump holds the visitor's own URL and file name (${runs.length} readable 3-letter runs)`);
-  await page.keyboard.press('Escape');
-  ok(!errors.length, 'no console errors (RECOVER): ' + errors.join(' | '));
+  // The way to the page you meant, without playing the game: "Did you mean /pricing?" under the ways out.
+  const g = page.locator('#crit-guess');
+  ok(await g.isVisible() && (await g.getAttribute('href')) === '/pricing' && /Did you mean \/pricing\?/.test(await g.textContent()),
+    'the error box offers "Did you mean /pricing?" without playing');
+  // Nothing from the Old Computer world is left: no disk section, no disk headers, no disk words.
+  ok(await page.locator('#recover, #dlg-win').count() === 0, 'the disk section and its window are gone');
+  const hdr = await page.textContent('#headers');
+  ok(/404 Not Found/.test(hdr) && /X-Hiding-Spot/.test(hdr) && !/X-Disk|X-Bad-Sector/.test(hdr), 'the response headers keep 404 and the hide-and-seek lines, not the disk ones');
+  const head = await fetch(BASE + '/ghost', { method: 'HEAD' });
+  ok(head.status === 404 && !head.headers.get('x-disk') && !head.headers.get('x-bad-sector'), 'the server sends no disk headers');
+  const words = await page.evaluate(() => document.body.innerText);
+  ok(!/sector|drive A|IBM MDA|1986/i.test(words), 'no sector, drive A, 1986 or old-font words on the page');
+  ok(!errors.length, 'no console errors (haunted page): ' + errors.join(' | '));
   await ctx.close();
 }
 {
-  // A nested missing path: DOS's "Path not found", then the working directory. The critical-error box's ways out
-  // are on a phone's first screen and named for screen readers.
+  // A nested missing path with no close match: no guess. The error box's ways out are on a phone's first screen
+  // and named for screen readers.
   const { ctx, page, errors } = await open('/deep/lost/page?test&notour', { viewport: { width: 360, height: 740 }, dpr: 2 });
-  ok(/Path not found: A:\\DEEP\\LOST/.test(await page.textContent('#rec-path')) && !(await page.isHidden('#rec-path')), 'nested path: "Path not found: A:\\DEEP\\LOST"');
+  ok(await page.locator('#crit-guess').isHidden(), 'nested path with no close match: no guess is offered');
   const ways = await page.evaluate(() => [...document.querySelectorAll('.crit-way')].map((b) => {
     const r = b.getBoundingClientRect();
     const name = [...b.childNodes].filter((n) => n.nodeType === 3 || n.getAttribute('aria-hidden') !== 'true').map((n) => n.textContent).join('');
     return { name, inView: r.width > 0 && r.top >= 0 && r.bottom <= innerHeight + 260 };
   }));
-  ok(ways.map((w) => w.name).join(',') === 'Home,Back,Search', `the error box offers (H)ome (B)ack (S)earch, read as ${ways.map((w) => w.name).join(', ')}`);
+  ok(ways.map((w) => w.name).join(',') === 'Home,Back,Search', `the error box offers Home Back Search, read as ${ways.map((w) => w.name).join(', ')}`);
   ok(ways.every((w) => w.inView), 'phone 360 px: they sit just under the explanation, near the first screen');
   ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 0, 'phone 360 px: no sideways scroll');
   await page.screenshot({ path: path.join(SHOTS, 'phone-360-nested.png'), fullPage: true });
@@ -471,25 +456,68 @@ console.log('7. Old Computer: the look, the critical-error box, RECOVER');
   await ctx.close();
 }
 {
-  // No JavaScript: still a 404 that explains itself, with Home and the surviving files as plain links.
+  // Another address with a close match: /contact-us offers /contact, and following it goes through the portal there.
+  const { ctx, page } = await open('/contact-us?test&notour');
+  ok((await page.getAttribute('#crit-guess', 'href')) === '/contact', '/contact-us: "Did you mean /contact?"');
+  await ctx.close();
+}
+{
+  // No JavaScript: still a 404 in the Séance look that explains itself, with Home and the real pages as plain links.
   const ctx = await browser.newContext({ javaScriptEnabled: false });
   const page = await ctx.newPage();
   const res = await page.goto(BASE + '/ghost');
   ok(res.status() === 404, 'JavaScript off: status 404');
-  ok(/sector 404/.test(await page.textContent('#explain')) && await page.locator('.crit-way[href="/"]').isVisible() && await page.locator('#rec-files a').count() === 5,
-    'JavaScript off: the explanation, Home, and the five surviving files as links');
+  const bg = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
+  ok(bg === '#22080c', `JavaScript off: still the Séance look (--bg ${bg})`);
+  ok(/404/.test(await page.textContent('#explain')) && await page.locator('.crit-way[href="/"]').isVisible() && await page.locator('.nojs a').count() === 5,
+    'JavaScript off: the explanation, Home, and the five real pages as links');
   await ctx.close();
 }
 {
-  // Reduced motion: the disk map is drawn at once and the sector reads at once.
+  // Reduced motion: the cursor after "It's hiding." does not blink, and no haunted effect moves.
   const { ctx, page } = await open('/pricng?test&notour', { rm: true });
-  const swept = await page.$$eval('#rec-map i', (cs) => cs.every((c) => c.className === 'read' || c.className === 'bad'));
-  ok(swept, 'reduced motion: the disk map is drawn at once, no sweep');
-  const t0 = Date.now();
-  await page.click('#rec-inspect');
-  await page.waitForSelector('#dlg-win .result p', { timeout: 3000 });
-  ok(Date.now() - t0 < 1500, `reduced motion: the sector reads at once (${Date.now() - t0} ms)`);
-  ok(await page.evaluate(() => getComputedStyle(document.querySelector('.hiding'), '::after').animationName) === 'none', 'reduced motion: the block cursor does not blink');
+  ok(await page.evaluate(() => getComputedStyle(document.querySelector('.hiding'), '::after').animationName) === 'none', 'reduced motion: the cursor does not blink');
+  ok(await page.evaluate(() => !document.querySelector('.haunt-rain-layer') && [...document.querySelectorAll('.haunt-eye, .haunt-eye i')].every((i) => getComputedStyle(i).animationName === 'none')),
+    'reduced motion: no rain, and the eyes hold still');
+  await ctx.close();
+}
+{
+  // Home Back Search: just the words (no DOS brackets), in the bleeding font.
+  const { ctx, page } = await open('/pricng?test&notour');
+  const words = await page.evaluate(() => [...document.querySelectorAll('.crit-way')].map((b) => b.textContent));
+  ok(words.join(',') === 'Home,Back,Search', `the ways out read "${words.join(' ')}" with no brackets`);
+  ok(await page.evaluate(() => document.fonts.check("21px Nosifer", 'Home') && /Nosifer/.test(getComputedStyle(document.querySelector('.crit-way')).fontFamily)),
+    'the ways out are set in Nosifer');
+  await ctx.close();
+}
+{
+  // The opening: blood along the top of the screen while the skull forms.
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(BASE + '/pricng?test&notour');
+  await page.waitForTimeout(2500);
+  const red = await page.evaluate(() => {
+    const c = document.querySelector('#globe'), x = c.getContext('2d');
+    const top = x.getImageData(0, 0, c.width, Math.round(c.height * 0.02)).data, mid = x.getImageData(0, Math.round(c.height * 0.45), c.width, 4).data;
+    // blood is red with almost no green (the pool's top is a very dark red); the background is a dull dark red-brown
+    const share = (d) => { let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 30 && d[i] > d[i + 1] * 5) n++; return n / (d.length / 4); };
+    return { top: share(top), mid: share(mid) };
+  });
+  ok(red.top > 0.75 && red.mid < 0.05, `opening: a pool of blood along the top (${(red.top * 100).toFixed(0)}% red), not across the middle`);
+  ok(!errors.length, 'no errors while the blood drips: ' + errors.join(' | '));
+  await ctx.close();
+}
+{
+  // Sound on, You hide: the hunt score plays (drone, footsteps, breathing, the sting) without errors, and stops.
+  const { ctx, page, errors } = await open('/pricng?test&notour');
+  await page.click('#sound');
+  await page.click('.g-card [data-mode="hide"]');
+  await page.waitForTimeout(12500); // the count, then the hunt
+  ok(await page.evaluate(() => window.__game.phase) !== 'idle', 'sound on: a hide round runs');
+  await page.evaluate(() => document.querySelector('#sound').click()); // off again (a result dialog may be open): everything stops
+  await page.waitForTimeout(300);
+  ok(!errors.length, 'sound on through a hunt and off again: no console errors ' + errors.join(' | '));
   await ctx.close();
 }
 

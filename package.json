@@ -2,7 +2,7 @@
   "name": "orix-404-prototype-3",
   "version": "0.1.0",
   "private": true,
-  "description": "Ready or Not, prototype 3: globe opening + a top-down hide-and-seek 404 game, in the hack404 visual style.",
+  "description": "Ready or Not: a haunted hide-and-seek 404. A skull opening, a dark house to search, a portal back to the page you meant.",
   "type": "module",
   "scripts": {
     "start": "node server.mjs",
