@@ -695,3 +695,60 @@ function drawPortal(ctx, c, ts, S, style, k, surge, hand = 0) {
   CHALK = chalk0;
 }
 
+// ---- the runner in 3D ----
+const HIPZ = 8, SHZ = 15;
+// ---- figures with a body: white, muscled builds on the same skeleton ----
+// Each limb segment is a capsule whose radius follows a profile along it (swelling for the muscle, tapering into
+// the joint), so knees, elbows, wrists and ankles stay slim and read as proper joints. A whole limb (thigh, shin,
+// foot) is one path: stroked with a dark outline, then filled white, so it reads as one smooth limb while
+// overlapping limbs stay separate. Parts are depth-sorted like the stick figure, so it works from any camera angle.
+// Profiles are [u, radius] keys in world units (the thigh is 54 long, the head's radius 19).
+export const FIGURES = ['classic', 'lean', 'buff', 'brute', 'mannequin', 'comic'];
+// Profiles are [u, radius] keys in world units (the thigh is 54 long, the head's radius 19). A limb can have one
+// profile, or { f, b }: the front and back of it, since muscle is lopsided (quads, biceps and pecs bulge in front;
+// hamstrings, calves, triceps and lats behind). Seen side-on the bulges sit on their own side; from behind, where
+// front and back face away from the camera, they blend to the average.
+const BUILDS = {
+  lean: {
+    thigh: { f: [[0, 7.5], [0.35, 9], [0.85, 5.6], [1, 4.6]], b: [[0, 7.5], [0.5, 8], [1, 4.6]] },
+    shin: { f: [[0, 4.8], [0.5, 4.2], [1, 2.8]], b: [[0, 5.2], [0.28, 7.2], [0.65, 4.2], [1, 2.8]] },
+    upper: { f: [[0, 5], [0.55, 5.8], [1, 3.5]], b: [[0, 5], [0.38, 5.4], [1, 3.5]] },
+    fore: { f: [[0, 4], [0.3, 4.4], [1, 2.6]], b: [[0, 4.2], [0.22, 5], [1, 2.6]] },
+    torso: { f: [[0, 7.5], [0.35, 6.5], [0.78, 10], [1, 7]], b: [[0, 8.5], [0.35, 7.5], [0.68, 9.5], [1, 7.5]] },
+    neck: 3.6, shoulders: 6, pelvis: 7, head: 1, hand: 3.4, foot: [13, 3], delt: 6.2, hipZ: 8.5,
+    body: { w: [[-0.24, 2.5], [-0.16, 6.5], [-0.06, 9.5], [0.03, 10], [0.3, 8.5], [0.72, 12.5], [0.87, 13.2], [0.95, 10.5], [1, 4.5]], f: [[-0.24, 2], [-0.14, 4], [0, 6], [0.4, 5.5], [0.78, 8.5], [1, 4]], b: [[-0.24, 2], [-0.13, 6], [0.03, 8], [0.3, 6], [0.68, 7.5], [1, 4]] } },
+  buff: {
+    thigh: { f: [[0, 10], [0.36, 13.5], [0.86, 8], [1, 6]], b: [[0, 10.5], [0.5, 11.5], [1, 6]] },
+    shin: { f: [[0, 6], [0.5, 5.4], [1, 3.6]], b: [[0, 6.8], [0.26, 10.5], [0.62, 6.2], [1, 3.6]] },
+    upper: { f: [[0, 8.6], [0.56, 10.6], [1, 5.2]], b: [[0, 8.6], [0.36, 9.6], [1, 5.2]] },
+    fore: { f: [[0, 6.6], [0.25, 7.6], [1, 3.8]], b: [[0, 7], [0.2, 8.8], [1, 3.8]] },
+    torso: { f: [[0, 9], [0.3, 7.5], [0.5, 8.5], [0.78, 17], [1, 9.5]], b: [[0, 10.5], [0.32, 9], [0.66, 14.5], [1, 10.5]] },
+    neck: 6.8, shoulders: 10, pelvis: 9, head: 0.9, hand: 5, foot: [13, 3.8], delt: 11, hipZ: 10,
+    body: { w: [[-0.24, 3], [-0.17, 8], [-0.08, 11.5], [0.02, 12.5], [0.28, 10.5], [0.48, 12], [0.74, 17], [0.86, 18], [0.93, 15.5], [0.97, 11], [1, 7]], f: [[-0.24, 2], [-0.15, 5], [0, 7], [0.32, 7], [0.52, 8], [0.78, 12.5], [0.93, 9], [1, 6]], b: [[-0.24, 2.5], [-0.14, 7.5], [0.02, 10.5], [0.22, 8], [0.42, 7.5], [0.68, 10.5], [0.9, 9], [1, 6]] } },
+  brute: {
+    thigh: { f: [[0, 11.5], [0.4, 14.5], [0.86, 9], [1, 7.5]], b: [[0, 12], [0.5, 13], [1, 7.5]] },
+    shin: { f: [[0, 7.5], [0.5, 7], [1, 5]], b: [[0, 8], [0.3, 12], [0.65, 8], [1, 5]] },
+    upper: { f: [[0, 10], [0.55, 12], [1, 7]], b: [[0, 10], [0.4, 11], [1, 7]] },
+    fore: { f: [[0, 8.5], [0.3, 11], [1, 6]], b: [[0, 9], [0.28, 12], [1, 6]] },
+    torso: { f: [[0, 11], [0.3, 11], [0.55, 12], [0.78, 17], [1, 12]], b: [[0, 12.5], [0.35, 12], [0.68, 17], [1, 13.5]] },
+    neck: 10, shoulders: 13, pelvis: 11, head: 0.8, hand: 7.5, foot: [14, 4.6], delt: 13.5, hipZ: 11,
+    body: { w: [[-0.24, 4], [-0.16, 10], [-0.06, 13.5], [0.03, 14], [0.3, 14], [0.55, 15], [0.76, 19.5], [0.87, 20], [0.94, 17.5], [0.98, 13], [1, 10]], f: [[-0.24, 3], [-0.14, 6], [0, 9], [0.32, 11], [0.55, 11], [0.8, 14], [1, 9]], b: [[-0.24, 3], [-0.13, 8.5], [0.03, 12], [0.3, 10], [0.66, 13.5], [0.9, 12], [1, 9]] } },
+  mannequin: { thigh: [[0, 7], [0.3, 7.6], [1, 5]], shin: [[0, 5], [0.3, 5.6], [1, 3.6]], upper: [[0, 5], [0.5, 5.3], [1, 4]], fore: [[0, 4.2], [0.5, 4.5], [1, 3.2]],
+    torso: [[0, 9], [0.3, 7], [0.42, 5.5], [0.55, 9.5], [0.85, 11], [1, 8]], neck: 3.4, shoulders: 6, pelvis: 8, head: 1, hand: 4.2, foot: [12, 3.4], balls: true, oval: true },
+  comic: {
+    thigh: { f: [[0, 9.5], [0.36, 13], [0.86, 7.6], [1, 5.6]], b: [[0, 10], [0.5, 11], [1, 5.6]] },
+    shin: { f: [[0, 5.8], [0.5, 5.2], [1, 3.4]], b: [[0, 6.5], [0.26, 10], [0.62, 6], [1, 3.4]] },
+    upper: { f: [[0, 8.2], [0.56, 10.2], [1, 5]], b: [[0, 8.2], [0.36, 9.2], [1, 5]] },
+    fore: { f: [[0, 6.2], [0.25, 7.2], [1, 3.6]], b: [[0, 6.6], [0.2, 8.4], [1, 3.6]] },
+    torso: { f: [[0, 8.5], [0.3, 7.2], [0.5, 8.2], [0.78, 16.5], [1, 9]], b: [[0, 10], [0.32, 8.6], [0.66, 14], [1, 10]] },
+    neck: 6.4, shoulders: 9.5, pelvis: 8.5, head: 0.92, hand: 4.8, foot: [13, 3.6], delt: 10.5, hipZ: 10, hollow: true,
+    body: { w: [[-0.24, 3], [-0.17, 8], [-0.08, 11.5], [0.02, 12.5], [0.28, 10.5], [0.48, 12], [0.74, 17], [0.86, 18], [0.93, 15.5], [0.97, 11], [1, 7]], f: [[-0.24, 2], [-0.15, 5], [0, 7], [0.32, 7], [0.52, 8], [0.78, 12.5], [0.93, 9], [1, 6]], b: [[-0.24, 2.5], [-0.14, 7.5], [0.02, 10.5], [0.22, 8], [0.42, 7.5], [0.68, 10.5], [0.9, 9], [1, 6]] } },
+};
+let BUILD = null; // the current figure's build (null = the classic stick figure); set per frame by render()
+const lerp2 = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k)];
+const profile = (keys, u) => { let i = 0; while (i < keys.length - 2 && u > keys[i + 1][0]) i++; const [u0, r0] = keys[i], [u1, r1] = keys[i + 1]; return lerp(r0, r1, ss((u - u0) / (u1 - u0))); };
+// A disc as a polygon, with more sides the bigger it is on screen: arcs became far more path for the GPU (measured).
+function addDisc(P, x, y, r) {
+  const k = Math.max(8, Math.min(28, Math.round(r * 0.9)));
+  P.moveTo(x + r, y); for (let i = 1; i < k; i++) { const a = (i / k) * Math.PI * 2; P.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } P.closePath();
+}
