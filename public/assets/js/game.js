@@ -1001,3 +1001,111 @@ export function createGame(canvas, cb = {}, opts = {}) {
     you.path = pathTo(you, x, y); you.pending = -1;
   }
 
+  // ----- starting a round -----
+  function start(mode, { sneaky = false, seed = 0 } = {}) {
+    Object.assign(g, { mode, sneaky, seed, phase: 'count', t: 0, elapsed: 0, heat: 'none', reach: -1, act: '', idle: 0, idlePeeked: false,
+      peekT: 0, movedOnce: false, newSpot: -1, bubbles: [], lastLeft: -1, icon: '', iconT: 0, room: null }); // room: null re-announces it (in the current language)
+    Object.assign(ai, { state: 'idle', goal: -1, wait: 0, checkSpot: -1, queue: [], lastSeen: null, lostT: 0, heardT: 0, memo: new Map(), repath: 0 });
+    keys.clear(); stick.on = false; stick.vx = stick.vy = 0;
+    for (const c of [you, page]) Object.assign(c, { path: null, hidden: false, spot: -1, moving: false, pending: -1 });
+    if (mode === 'seek') {
+      Object.assign(you, { x: 960, y: 600, face: 1 });
+      const pick = HIDE_SPOTS_OF(seed);
+      hidePage(pick.i);
+      g.count = SEEK_COUNT; g.nextPeek = sneaky ? 12 : 7;
+    } else {
+      Object.assign(you, { x: 1010, y: 420, face: -1 });
+      Object.assign(page, { x: 960, y: 172, face: 1, light: R_SEEKER });
+      g.count = HIDE_COUNT; g.left = HUNT_SECONDS;
+    }
+    you.light = lightFor(you);
+    g.countT = 1;
+    snapCam();
+    emit('count', { n: g.count, mode });
+    sound.blip(false);
+    canvas.focus({ preventScroll: true });
+  }
+  function hidePage(i) {
+    const s = SPOTS[i];
+    Object.assign(page, { hidden: true, spot: i, x: s.peek.x, y: s.peek.y + 6, light: 0, path: null, moving: false });
+    g.field = distField(nearestWalk(s.use.x, s.use.y));
+  }
+  function go() {
+    g.phase = 'play';
+    emit('go', { mode: g.mode });
+    sound.click();
+    if (g.mode === 'hide') { say(tr('game.hunt'), true); nextGoal(); }
+    else say(tr('game.seekGo'));
+  }
+  function end(result, extra = {}) {
+    if (g.phase === 'over') return;
+    g.phase = 'over';
+    you.path = null; page.path = null; you.moving = page.moving = false;
+    if (result === 'found') { page.hidden = false; const s = SPOTS[page.spot]; if (s) { page.x = s.use.x + 18; page.y = s.use.y; } }
+    if (result === 'caught') you.hidden = false;
+    emit('end', { result, mode: g.mode, secs: Math.round(g.elapsed * 10) / 10, ...extra });
+  }
+  function found() {
+    sound.giggle();
+    end('found', { key: SPOTS[page.spot]?.key || 'open', where: page.spot >= 0 ? whereOf(page.spot) : tr('where.open') });
+  }
+  function caught(spot) {
+    sound.caught();
+    end('caught', { key: spot >= 0 ? SPOTS[spot].key : 'open', where: spot >= 0 ? whereOf(spot) : tr('where.open') });
+  }
+
+  function lightFor(c) {
+    if (g.phase === 'idle') return c === you ? R_YOU * (candle ? 0.62 : 1) : 0;
+    if (c === you) {
+      if (g.phase === 'over') return 900;
+      return you.hidden ? R_HIDDEN : R_YOU * (candle ? 0.62 : 1);
+    }
+    if (g.mode === 'hide') return g.phase === 'over' ? 0 : R_SEEKER * (candle ? 0.75 : 1);
+    if (!page.hidden) return g.phase === 'over' ? 0 : R_SNEAK;
+    return g.peekT > 0 ? R_PEEK : 0;
+  }
+
+  // ----- the page hides (you seek) -----
+  function heatLevel() {
+    let d;
+    if (page.hidden && g.field) d = g.field[nearestWalk(you.x, you.y)];
+    else d = dist(you, page);
+    if (!isFinite(d)) d = 9999;
+    return d < 90 ? 'burning' : d < 220 ? 'hot' : d < 420 ? 'warm' : d < 700 ? 'cool' : 'cold';
+  }
+  function relocate(reason) {
+    // Pick a spot in another room, as far from you as possible (one of the three farthest).
+    const fromYou = distField(nearestWalk(you.x, you.y));
+    const here = SPOTS[page.spot];
+    const options = HIDE_SPOTS.filter((s) => s.i !== page.spot && s.area !== here.area)
+      .map((s) => ({ s, d: fromYou[nearestWalk(s.use.x, s.use.y)] })).sort((a, b) => b.d - a.d).slice(0, 3);
+    const next = options[Math.floor(Math.random() * options.length)].s;
+    g.movedOnce = true;
+    if (reason === 'away' || RM) { hidePage(next.i); say(tr('game.movedAway'), true); sound.scurry(); return; }
+    page.hidden = false; page.x = here.use.x; page.y = here.use.y;
+    page.path = pathTo(page, next.use.x, next.use.y); g.newSpot = next.i;
+    sound.scurry();
+    say(tr('game.moved'), true);
+  }
+  function hiderUpdate(dt) {
+    if (page.hidden) {
+      if (g.peekT > 0) g.peekT -= dt;
+      else {
+        g.nextPeek -= dt;
+        const idlePeek = g.idle > 6 && !g.idlePeeked;
+        if (g.nextPeek <= 0 || idlePeek) {
+          g.peekT = 1.5; g.nextPeek = g.sneaky ? 11 + Math.random() * 4 : 7 + Math.random() * 3;
+          if (idlePeek) g.idlePeeked = true;
+        }
+      }
+      if (g.idle < 0.2) g.idlePeeked = false;
+    } else {
+      const arrived = follow(page, 215, dt);
+      if (dist(you, page) < 34 && isLit(page.x, page.y, lights())) { found(); return; }
+      if (arrived) hidePage(g.newSpot);
+    }
+    const lvl = heatLevel();
+    if (lvl !== g.heat) { g.heat = lvl; emit('heat', { level: lvl, mode: 'seek' }); }
+    if (g.sneaky && !g.movedOnce && page.hidden && (lvl === 'hot' || lvl === 'burning')) relocate('moved');
+  }
+
