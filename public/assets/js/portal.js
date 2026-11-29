@@ -302,3 +302,97 @@ function tired(t) {
   return { scene: 1, x: R0.x + hx, y: GROUND - H0 + hy, pose: p, rot: 0, scale: 1, alpha: 1, b: 0 };
 }
 
+// ---------- styles ----------
+// sketch: black ink on paper, boiling lines, ink speed lines.
+// neon:   our frontend: black-navy, ice-blue glow, white-hot cores.
+// hybrid: chalk lines that boil like the sketch, on the dark page, with ice-blue neon for the magic
+//         (portal, trails, sparks). The best of both.
+export const STYLES = {
+  sketch: { soil: ['#ece5d3', '#f6f3ea'], bg: '#f6f3ea', ink: '#141414', soft: 'rgba(20,20,20,.18)', fig: '#111', accent: '#141414', glowFig: null, glowFx: null, boil: 1.25, paper: true },
+  neon: { soil: ['#0c2142', '#01040c'], bg: '#01040c', ink: '#bfe3ff', soft: 'rgba(124,196,255,.16)', fig: '#eef8ff', accent: '#7cc4ff', glowFig: '70,170,255', glowFx: '70,170,255', boil: 0, paper: false },
+  hybrid: { soil: ['#101826', '#05080f'], bg: '#05080f', ink: '#e8edf3', soft: 'rgba(232,237,243,.16)', fig: '#f2f5f8', accent: '#7cc4ff', glowFig: null, glowFx: '70,170,255', boil: 1.0, paper: true },
+};
+
+// ---------- drawing primitives ----------
+let BF = 0; // boil frame: lines re-jitter 12 times a second, like hand-drawn animation
+let CHALK = false; // hybrid: every stroke gets a second, offset, lighter pass, like chalk
+function pathOf(pts, id, amp, close) {
+  const P = new Path2D();
+  for (let k = 0; k < pts.length; k++) {
+    const [x, y] = pts[k];
+    const jx = amp ? n(id + k * 31, BF) * amp * 2 : 0, jy = amp ? n(id + k * 31 + 7, BF) * amp * 2 : 0;
+    k ? P.lineTo(x + jx, y + jy) : P.moveTo(x + jx, y + jy);
+  }
+  if (close) P.closePath();
+  return P;
+}
+// Stroke P at width w (device pixels). Lines up to 1 px wide take the GPU's fast hairline path; anything wider is
+// tessellated, or (for long, screen-wide paths) rasterised on the CPU, and those thin-but-not-hairline lines were
+// most of the road scene's cost (measured: 39 -> 70 fps). So a line under 2.5 px is drawn as one 1 px hairline,
+// or two when it should look heavier, the second nudged half a pixel: the same weight on screen, a fraction of the work.
+function strokeW(ctx, P, w) {
+  if (w <= 1 || w >= 2.5) { ctx.lineWidth = w; ctx.stroke(P); return; }
+  ctx.lineWidth = 1; ctx.stroke(P);
+  if (w >= 1.5) { ctx.translate(0.5, 0.5); ctx.stroke(P); ctx.translate(-0.5, -0.5); }
+}
+// Stroke a polyline. glow = "r,g,b": wide faint passes under a bright core (cheaper than shadowBlur).
+// lite = one glow pass instead of two, for small, numerous marks (dashes, dust, wind).
+function ink(ctx, pts, { id = 0, w = 3, color, amp = 0, glow = null, close = false, alpha = 1, fill = null, lite = false }) {
+  if (alpha <= 0.01) return;
+  ctx.globalAlpha = alpha;
+  const P = pathOf(pts, id, amp, close);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(P); }
+  if (glow && lite) { ctx.strokeStyle = `rgba(${glow},.24)`; strokeW(ctx, P, w * 3); }
+  else if (glow) {
+    ctx.strokeStyle = `rgba(${glow},.13)`; strokeW(ctx, P, w * 5);
+    ctx.strokeStyle = `rgba(${glow},.3)`; strokeW(ctx, P, w * 2.4);
+  }
+  ctx.strokeStyle = color; strokeW(ctx, P, w);
+  if (CHALK && amp && !glow && w >= 2.4) { // main strokes only; thin detail lines don't need the second pass
+    ctx.globalAlpha = alpha * 0.45; strokeW(ctx, pathOf(pts, id + 5, amp * 1.6, close), w * 0.55);
+  }
+  ctx.globalAlpha = 1;
+}
+const ring = (cx, cy, rx, ry, seg = 40, rot = 0) => Array.from({ length: seg + 1 }, (_, i) => {
+  const a = (i / seg) * Math.PI * 2;
+  const x = Math.cos(a) * rx, y = Math.sin(a) * ry;
+  return [cx + x * Math.cos(rot) - y * Math.sin(rot), cy + x * Math.sin(rot) + y * Math.cos(rot)];
+});
+
+// ---------- scene 1: a 3D world seen through a moving camera ----------
+// World axes: x along the road (he runs toward +x), y up (the road surface is y = 0), z across the road
+// (+z is the side the camera starts on). The figure's side-view pose is lifted into 3D: left and right
+// limbs, hips and shoulders get their own depth, so he reads correctly from the side, from behind and from
+// everywhere in between.
+const NEAR = 12, FAR = 3400;
+const D_SIDE = 1500, D_BACK = 430, H_SIDE = 115, H_BACK = 165, GLIDE = 0.5;
+
+function camAt(t, W, H) {
+  const viewW = clamp((900 * W) / H, 560, 1250);
+  const a = smoother((t - T_ORB0) / ORBIT);                      // 0 = side-on, 1 = behind him
+  const at = a * a;                                              // the aim stays on him through the turn, then looks down the road
+  let ax = runner(Math.min(t, T_TAKE)).x;
+  if (t > T_TAKE) { const d = t - T_TAKE; ax = X_TAKE + V_TAKE * GLIDE * (1 - Math.exp(-d / GLIDE)); } // glides to a stop, no jolt
+  const fSide = (W * D_SIDE) / viewW, fBack = Math.max(0.71 * Math.min(W, 1.3 * H), 0.5 * H);
+  const f = Math.exp(lerp(Math.log(fSide), Math.log(fBack), a)); // long lens side-on, wide lens behind
+  const dist = Math.exp(lerp(Math.log(D_SIDE), Math.log(D_BACK), a));
+  const phi = lerp(Math.PI / 2, 0.32 * Math.min(1, (W / H) * 1.2), a); // ends off his shoulder: him left, the portal clear
+  const lead = 0.12 * viewW * (1 - a);                             // side-on he sits left of centre, facing the space
+  const h = lerp(H_SIDE, H_BACK, a) - 45 * Math.sin(Math.PI * a);  // swoops low through the turn
+  const hand = 0.3 + 0.7 * a;                                      // handheld drift, more once we're running with him
+  let px = ax + lead - dist * Math.cos(phi) + hand * (2.2 * Math.sin(t * 1.7) + 1.2 * Math.sin(t * 3.1 + 1));
+  let py = h + hand * (1.8 * Math.sin(t * 2.3 + 2) + Math.sin(t * 4.7));
+  let pz = dist * Math.sin(phi) + hand * 2 * Math.sin(t * 1.3 + 4);
+  if (t > T_V0) { // then flies in after him, straight at the eye, until the opening fills the screen: the opening's
+    // size on screen goes ~1/distance, so the distance shrinks on the same curve the vortex grows on (see vortexAt)
+    const dx = px - PX, dy = py - PH, dz = pz, d0 = Math.hypot(dx, dy, dz);
+    const fill = (f * OPEN_R) / (d0 * Math.hypot(W, H) / 2 * 1.04 * 1.1); // distance ratio at which the opening fills
+    const k = fill ** smoother((t - T_V0) / GROW);
+    px = PX + dx * k; py = PH + dy * k; pz = dz * k;
+  }
+  let tx = lerp(ax + lead, ax + 1000, at), ty = lerp(lerp(H_SIDE, 105, a), 95, at);
+  if (t > T_TAKE) { const g = smoother((t - T_TAKE) / 0.8); tx = lerp(tx, PX, g); ty = lerp(ty, PH, g); } // settle on the portal
+  const roll = 0.045 * Math.sin(Math.PI * a) + hand * (0.005 * Math.sin(t * 1.1) + 0.003 * Math.sin(t * 2.9 + 1));
+  const F = unit3(tx - px, ty - py, -pz), R = unit3(-F[2], 0, F[0]), U = [R[1] * F[2] - R[2] * F[1], R[2] * F[0] - R[0] * F[2], R[0] * F[1] - R[1] * F[0]];
+  return { px, py, pz, F, R, U, f, cr: Math.cos(roll), sr: Math.sin(roll), cx: W / 2, cy: H / 2, a, ax, viewW };
+}
