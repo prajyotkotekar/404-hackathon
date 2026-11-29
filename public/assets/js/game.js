@@ -789,3 +789,71 @@ export const CHARACTERS = {
       ovalEyes(m, x, y - 22 - b, 4.5, c.face * 1.2, C.ink, 2.8);
     },
   },
+  bat: {
+    name: 'Bat', blurb: 'Lives in the dark, flaps its wings when it moves, and finds things by echo.',
+    draw(m, c, o) {
+      const hv = hoverOf(c, o), x = c.x, y = c.y - 6 + hv, f = c.face, fur = '#4a4260', belly = '#6f6690', skin = '#3a3350';
+      shade(m, x, c.y, 13 - hv * 0.4);
+      // Wings: wrapped against the body when still; spread and beating while it moves.
+      const beat = c.moving && !o.rm ? Math.sin(o.t * 20) : 0;
+      const spread = c.moving && !o.rm ? 1 : 0.42;
+      const lift = c.moving && !o.rm ? 0.3 + 0.7 * Math.abs(beat) : 1;
+      for (const sd of [-1, 1]) {
+        m.save(); m.translate(x + sd * 8, y - 28); m.rotate(sd * (c.moving && !o.rm ? beat * 0.35 : 0.55));
+        m.scale(sd * spread, lift);
+        m.beginPath(); m.moveTo(0, -4);
+        m.quadraticCurveTo(10, -15, 25, -10);
+        m.quadraticCurveTo(18, -5, 18, 4);
+        m.quadraticCurveTo(13, -1, 9, 6);
+        m.quadraticCurveTo(5, 1, 1, 7);
+        m.closePath();
+        m.fillStyle = skin; m.fill(); m.lineWidth = 2.4 / Math.max(spread, 0.6); m.lineJoin = 'round'; m.strokeStyle = C.ink; m.stroke();
+        m.strokeStyle = 'rgba(160, 150, 200, .55)'; m.lineWidth = 1.2;
+        for (const [tx, ty] of [[18, 4], [9, 6]]) { m.beginPath(); m.moveTo(2, -3); m.lineTo(tx, ty); m.stroke(); }
+        m.lineJoin = 'miter';
+        m.restore();
+      }
+      // tiny feet tucked under
+      m.fillStyle = C.ink; for (const dx of [-4, 4]) { m.beginPath(); m.ellipse(x + dx, y - 13, 2, 2.5, 0, 0, 7); m.fill(); }
+      // ears
+      for (const sd of [-1, 1]) {
+        m.beginPath(); m.moveTo(x + sd * 3, y - 37); m.lineTo(x + sd * 10, y - 48); m.lineTo(x + sd * 11, y - 33); m.closePath();
+        m.fillStyle = fur; m.fill(); m.lineWidth = 2.5; m.strokeStyle = C.ink; m.lineJoin = 'round'; m.stroke(); m.lineJoin = 'miter';
+        if (!o.back) { m.beginPath(); m.moveTo(x + sd * 5, y - 37); m.lineTo(x + sd * 9.5, y - 44); m.lineTo(x + sd * 9.5, y - 36); m.closePath(); m.fillStyle = '#c98aa6'; m.fill(); }
+      }
+      // round body
+      m.beginPath(); m.ellipse(x, y - 26, 12, 13, 0, 0, 7); m.fillStyle = fur; m.fill(); m.lineWidth = 3.2; m.strokeStyle = C.ink; m.stroke();
+      if (o.back) return;
+      m.beginPath(); m.ellipse(x + f, y - 21, 7, 7, 0, 0, 7); m.fillStyle = belly; m.fill();
+      const lx = x + f * 1.8;
+      for (const dx of [-4.5, 4.5]) {
+        m.beginPath(); m.ellipse(lx + dx, y - 30, 3.4, 3.8, 0, 0, 7); m.fillStyle = '#ffffff'; m.fill(); m.lineWidth = 1.5; m.strokeStyle = C.ink; m.stroke();
+        m.beginPath(); m.ellipse(lx + dx + f * 0.8, y - 29.5, 1.6, 2.2, 0, 0, 7); m.fillStyle = C.ink; m.fill();
+      }
+      m.fillStyle = '#ffffff'; m.strokeStyle = C.ink; m.lineWidth = 1;
+      for (const dx of [-2.5, 2.5]) { m.beginPath(); m.moveTo(lx + dx - 1.4, y - 24); m.lineTo(lx + dx + 1.4, y - 24); m.lineTo(lx + dx, y - 20.5); m.closePath(); m.fill(); m.stroke(); }
+    },
+  },
+  cursor: { name: 'Cursor', blurb: 'The pointer that clicked the broken link.', draw: (m, c, o) => drawYou(m, c, o.rm, o.back) },
+  page: { name: '404 page', blurb: 'The missing page itself.', draw: (m, c, o) => drawPage(m, c, o.rm, o.back) },
+};
+export const CHARACTER_IDS = Object.keys(CHARACTERS);
+
+// For the picker: draw one character into its small canvas, standing still or walking in place.
+// SPAN = how far a character reaches sideways from its centre at its widest moment (wings open, tail out),
+// so the preview is scaled once to fit that and nothing ever leaves the box or changes size mid-animation.
+const SPAN = { ghost: 18, bot: 19, cat: 30, moth: 27, floppy: 17, bat: 38, cursor: 16, page: 17 };
+// TOP = how far above its feet it reaches at its highest (antenna, ears, hovering).
+const TOP = { bot: 64, bat: 64 };
+export function drawPreview(canvas, id, pose = {}) {
+  const m = canvas.getContext('2d'), d = Math.min(2, window.devicePixelRatio || 1);
+  const w = canvas.clientWidth || 48, h = canvas.clientHeight || 56;
+  if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); }
+  m.setTransform(1, 0, 0, 1, 0, 0);
+  m.clearRect(0, 0, canvas.width, canvas.height);
+  const k = Math.min((h * d) / ((TOP[id] || 58) + 8), (w * d) / 2 / (SPAN[id] || 20));
+  m.setTransform(k, 0, 0, k, (w * d) / 2, h * d - 6 * k);
+  const c = { x: 0, y: 0, face: pose.face ?? 1, moving: !!pose.moving, phase: pose.phase || 0 };
+  CHARACTERS[id].draw(m, c, { rm: !pose.moving, back: false, t: pose.t || 0 });
+}
+
