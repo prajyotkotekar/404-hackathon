@@ -145,3 +145,90 @@ export function initRecover({ t, rm, sound, path = location.pathname }) {
   inspectBtn.hidden = false;
   inspectBtn.addEventListener('click', () => openSector());
 
+  // ---------- the window: TYPE a file, or read the bad sector ----------
+  let lastFocus = null;
+  function openWin(title, build) {
+    $('#win-title').textContent = title;
+    const body = $('#win-body');
+    body.replaceChildren();
+    // Open first: the hex dump measures the window, and the read loop stops if the window is closed.
+    if (!win.open) { lastFocus = document.activeElement; win.showModal(); }
+    $('#win-close').focus();
+    build(body);
+  }
+  $('#win-close').addEventListener('click', () => win.close());
+  win.addEventListener('close', () => { led?.classList.remove('on'); if (lastFocus?.isConnected) lastFocus.focus(); });
+  win.addEventListener('click', (e) => { if (e.target === win) win.close(); });
+  const lines = (arr, cls = '') => arr.map((x) => el('p', { className: cls, textContent: x }));
+  const actions = (...kids) => el('div', { className: 'actions' }, ...kids);
+  const link = (href, text) => el('a', { className: 'link-serif', href, textContent: text });
+  const button = (text, fn) => { const b = el('button', { type: 'button', className: 'cta cta-ghost', textContent: text }); b.addEventListener('click', fn); return b; };
+
+  function openFile(f) {
+    openWin(`TYPE A:\\${f.name}.${f.ext}`, (body) => {
+      if (!f.route) {
+        body.append(...lines(t('rec.readme', { missing: 'A:' + dos.full, date: DATE }).split('\n')));
+        body.append(actions(button(t('rec.inspect'), () => openSector()), link('/', t('rec.home'))));
+        return;
+      }
+      body.append(...lines([`<TITLE>${f.route.title}</TITLE>`, f.route.blurb, '']), ...lines([t('rec.fine', { size: f.size })], 'dim'));
+      body.append(actions(link(f.route.path, t('rec.open', { file: `${f.name}.${f.ext}`, route: f.route.path }))));
+    });
+  }
+
+  // How many bytes fit on one hex row in this window: '0000  3C 21 ..  <!..' is 7 + 4 per byte.
+  function bytesPerRow(body) {
+    const probe = body.appendChild(el('span', { textContent: '0'.repeat(10), style: 'position:absolute;visibility:hidden;white-space:pre' }));
+    const ch = probe.getBoundingClientRect().width / 10 || 10;
+    probe.remove();
+    const cols = Math.floor((body.clientWidth - 48) / ch);
+    return [16, 8, 6, 4].find((n) => 7 + 4 * n <= cols) || 4;
+  }
+
+  let reading = 0;
+  function openSector() {
+    const run = ++reading;
+    openWin(`Sector ${BAD.lba} (track ${BAD.track}, side ${BAD.side}, sector ${BAD.sector})`, async (body) => {
+      body.append(el('p', { textContent: t('rec.reading', { n: sector.bytes.length }) }), el('p', { className: 'sr-only', textContent: t('rec.dumpSr') }));
+      const pre = body.appendChild(el('pre', { className: 'hex' }));
+      pre.setAttribute('aria-hidden', 'true');
+      const rows = hexRows(sector, bytesPerRow(body)).map((r) => {
+        const rowEl = el('span', { className: 'row pending' });
+        rowEl.append(el('span', { className: 'off', textContent: r.off + '  ' }));
+        r.hex.forEach((h) => rowEl.append(el('span', { className: h === '??' ? 'lost' : '', textContent: h + ' ' })));
+        rowEl.append(' ');
+        r.asc.forEach((a) => rowEl.append(a.lost ? el('span', { className: 'lost', textContent: a.ch }) : a.ch));
+        return pre.appendChild(rowEl);
+      });
+      const result = body.appendChild(el('div', { className: 'result' }));
+      result.setAttribute('aria-live', 'polite');
+      led?.classList.add('on');
+      s('seek', 14);
+      for (const r of rows) {
+        if (run !== reading || !win.open) return;
+        r.classList.remove('pending');
+        s('step');
+        await wait(70);
+      }
+      s('retry');
+      await wait(380);
+      led?.classList.remove('on');
+      if (run !== reading || !win.open) return;
+      result.append(el('p'), el('p', { textContent: t('rec.read', { got: sector.got, total: sector.total }) }), el('p', { className: 'hi', textContent: '  ' + sector.rebuilt }), el('p'));
+      if (guess) {
+        const file = fileName(guess) + '.HTM';
+        result.append(el('p', { textContent: t('rec.closest', { file }) }), actions(link(guess.path, t('rec.open', { file, route: guess.path })), link('/', t('rec.home'))));
+      } else {
+        s('beep');
+        result.append(el('p', { className: 'hi', textContent: t('rec.none') }), el('p', { textContent: t('rec.noneSub') }),
+          actions(link('/', t('rec.home')), button(t('search'), () => { win.close(); document.querySelector('#q')?.focus(); })));
+      }
+      result.append(el('p', { className: 'dim', textContent: t('rec.esc') }));
+    });
+  }
+
+  // Called by main.js after a language change.
+  function apply() { renderPath(); renderDir(); }
+  apply();
+  return { apply, openSector, missing, dos };
+}
