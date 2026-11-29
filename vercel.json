@@ -10,8 +10,6 @@
         { "key": "X-Seeker", "value": "you" },
         { "key": "X-Hiding-Spot", "value": "warmer" },
         { "key": "X-Count", "value": "404, 403, 402... no peeking" },
-        { "key": "X-Disk", "value": "ORIX, 360K, 5.25in, 1986" },
-        { "key": "X-Bad-Sector", "value": "404 (track 22, side 0, sector 9)" },
         { "key": "X-Content-Type-Options", "value": "nosniff" }
       ]
     },

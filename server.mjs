@@ -128,8 +128,6 @@ const server = http.createServer(async (req, res) => {
       'X-Seeker': 'you',
       'X-Hiding-Spot': side(url.pathname),
       'X-Count': '404, 403, 402... no peeking',
-      'X-Disk': 'ORIX, 360K, 5.25in, 1986',
-      'X-Bad-Sector': '404 (track 22, side 0, sector 9)',
       'Retry-After': 'never',
     });
     return res.end(req.method === 'HEAD' ? undefined : html);
