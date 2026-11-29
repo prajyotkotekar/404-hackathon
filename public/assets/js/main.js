@@ -716,3 +716,97 @@ function openAttic() {
   el.dlgAttic.showModal();
 }
 
+// ---------- response headers (clues) ----------
+function renderHeaders() {
+  const area = { server: 'the-server-room', lost: 'lost-and-found', office: 'the-office', hall: 'the-hallway' }[hideSpotFor(seed).area] || 'somewhere';
+  const lines = [['HTTP/1.1', '404 Not Found'], ['Content-Type:', 'text/html'], ['X-Disk:', 'ORIX, 360K, 5.25in, 1986'], ['X-Bad-Sector:', '404 (track 22, side 0, sector 9)'],
+    ['X-Seeker:', 'you'], ['X-Hiding-Spot:', 'somewhere-in-' + area], ['Retry-After:', 'never']];
+  el.headers.textContent = '';
+  lines.forEach(([k, v], i) => {
+    const b = document.createElement('b');
+    b.textContent = k;
+    el.headers.append(b, ' ' + v + (i < lines.length - 1 ? '\n' : ''));
+  });
+}
+
+// ---------- offline: candle mode ----------
+function applyPower() {
+  const off = !navigator.onLine;
+  el.body.classList.toggle('candle', off);
+  el.offline.hidden = !off;
+  game.setCandle(off);
+}
+addEventListener('online', applyPower);
+addEventListener('offline', applyPower);
+
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+
+// ---------- flashlight, hidden text, cursor ring (hack404 style) ----------
+const secretEl = $('#secret'), spotEl = $('#secret-spot'), heroEl = $('#main');
+const cursorEl = $('#cursor');
+const HOT = 'a, button, select, input, summary, [tabindex]:not([tabindex="-1"])';
+// Mouse moves are applied once per frame, to three elements directly: the ring's transform, the hidden lines'
+// mask position, and data-lit only when it changes. Positions of the game box and the hidden lines are cached and
+// re-read only after a scroll or resize. (This used to set CSS variables on <body>, which restyled the whole page,
+// and read layout twice, on every mouse event: 500+ ms of style work per second of moving the mouse.)
+let mx = 0, my = 0, moveQueued = false, lit = false, rects = null;
+const readRects = () => {
+  if (rects) return rects;
+  rects = { wrap: el.wrap.getBoundingClientRect(), hero: heroEl.getBoundingClientRect() };
+  // the lines inside the spotlight are laid out over the whole hero, exactly as they'd sit on the page
+  const w = Math.round(rects.hero.width) + 'px', h = Math.round(rects.hero.height) + 'px';
+  if (secretEl.style.width !== w) secretEl.style.width = w;
+  if (secretEl.style.height !== h) secretEl.style.height = h;
+  return rects;
+};
+const dropRects = () => { rects = null; };
+addEventListener('scroll', dropRects, { passive: true });
+addEventListener('resize', dropRects, { passive: true });
+new ResizeObserver(dropRects).observe(document.body);
+function applyMove() {
+  moveQueued = false;
+  const { wrap: r, hero: s } = readRects();
+  cursorEl.style.transform = `translate(${mx}px, ${my}px) translate(-50%, -50%)`;
+  // the hidden lines show around the cursor, outside the game box (the players' own lights take over in there)
+  const inFeed = mx >= r.left && mx <= r.right && my >= r.top && my <= r.bottom;
+  if (lit === inFeed) { lit = !inFeed; el.body.toggleAttribute('data-lit', lit); }
+  if (lit) {
+    const x = Math.round(mx - s.left - 180), y = Math.round(my - s.top - 180);
+    spotEl.style.transform = `translate(${x}px, ${y}px)`;
+    secretEl.style.transform = `translate(${-x}px, ${-y}px)`;
+  }
+}
+addEventListener('pointermove', (e) => {
+  if (e.pointerType !== 'mouse') return;
+  mx = e.clientX; my = e.clientY;
+  if (!moveQueued) { moveQueued = true; requestAnimationFrame(applyMove); }
+}, { passive: true });
+let hotNow = false;
+document.addEventListener('pointerover', (e) => {
+  const hot = e.target.closest?.(HOT), on = !!hot && hot !== el.canvas;
+  if (on !== hotNow) { hotNow = on; el.body.toggleAttribute('data-hot', on); }
+  if (hot && cursorEl.dataset.label !== 'open') cursorEl.dataset.label = 'open';
+});
+document.documentElement.addEventListener('pointerleave', () => { lit = false; el.body.removeAttribute('data-lit'); });
+
+// ---------- go ----------
+async function boot() {
+  rec = initRecover({ t, rm: () => RM, sound });
+  applyText();
+  applyPower();
+  renderHeaders();
+  el.atticBtn.hidden = !store.hasKey;
+  refreshWall();
+  paintPreviews();
+  document.fonts?.ready.then(paintPreviews);
+  await runIntro();
+  warmPortal();
+  showStart();
+  setTimeout(() => tour.offerOnce(), RM ? 0 : 500);
+  if (params.has('test')) { window.__game = game; window.__tour = tour; }
+  const m = params.get('mode');
+  if (m === 'seek' || m === 'hide') startRound(m);
+}
+boot();
