@@ -1,0 +1,52 @@
+/* The ordinary pages, in the same Old Computer look as the 404: ice-blue phosphor on black, one fixed-width face
+   (IBM MDA), a reverse-video menu bar. Each page reads like a file TYPEd to the screen. */
+@font-face {
+  font-family: 'IBM MDA';
+  src: url('/assets/fonts/Web437_IBM_MDA.woff') format('woff');
+  font-display: swap;
+}
+:root {
+  --bg: #000000; --bg-2: #05080d; --text: #7cc4ff; --intense: #e6f4ff; --muted: #4a94d0; --muted-2: #24537a;
+  --accent: #bfe3ff; --accent-rgb: 191, 227, 255; --accent-deep: #2f78c4; --feed: #bfe3ff; --shadow: #0f2a44;
+  --line4: rgba(124, 196, 255, .16);
+  --mono: 'IBM MDA', Consolas, 'Courier New', monospace;
+  --serif: var(--mono); --sans: var(--mono);
+}
+* { box-sizing: border-box; }
+html { background: var(--bg); font-synthesis: none; }
+body {
+  margin: 0; min-height: 100vh; display: flex; flex-direction: column; color: var(--text);
+  background: radial-gradient(ellipse 120% 90% at 50% 40%, transparent 55%, rgba(0, 0, 0, .38) 100%), var(--bg);
+  font: 400 1rem/1.5 var(--mono); text-shadow: 0 0 .35em rgba(70, 170, 255, .3); -webkit-font-smoothing: antialiased;
+}
+body::after { content: ''; position: fixed; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, transparent 0 2px, rgba(0, 0, 0, .14) 2px 3px); }
+a { color: var(--text); text-decoration-color: var(--accent-deep); text-underline-offset: 4px; transition: color .2s, text-decoration-color .2s; }
+a:hover { color: var(--intense); text-decoration-color: var(--intense); }
+:focus-visible { outline: 2px solid var(--intense); outline-offset: 3px; }
+.top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; min-height: 72px; padding: 12px clamp(16px, 4vw, 64px);
+  background: var(--text); color: var(--bg); text-shadow: none; border-bottom: 3px double var(--bg); }
+.top :focus-visible { outline-color: var(--bg); }
+.logo { display: inline-flex; align-items: center; gap: 10px; font: 400 20px var(--mono); color: var(--bg); text-decoration: none; }
+.logo::before { content: ''; width: 18px; height: 18px; border: 2px solid var(--bg); background: radial-gradient(circle at 50% 38%, var(--bg) 0 22%, transparent 24%); }
+.logo:hover { color: var(--bg); text-decoration: underline; }
+nav { display: flex; flex-wrap: wrap; gap: 4px 24px; }
+nav a { font: 400 15px var(--mono); color: var(--bg); text-decoration: none; padding: 6px 4px; }
+nav a:hover { color: var(--bg); text-decoration: underline; }
+nav a:focus-visible { background: var(--bg); color: var(--text); outline-offset: 0; }
+nav a[aria-current="page"] { background: var(--bg); color: var(--text); }
+main { flex: 1; width: 100%; max-width: 48rem; margin: 0 auto; padding: clamp(40px, 10vh, 100px) 16px 64px; }
+main::before { content: 'A:\\>TYPE'; display: block; margin-bottom: 1.2rem; color: var(--muted); }
+h1 { font: 400 clamp(2rem, 6vw, 3.4rem)/1.05 var(--mono); color: var(--intense); margin: 0 0 1.4rem; }
+p { margin: 0 0 1rem; max-width: 60ch; color: var(--text); }
+p strong { color: var(--intense); font-weight: 400; }
+.big { display: inline-block; font: 400 clamp(1rem, 3vw, 1.3rem) var(--mono); color: var(--bg); background: var(--text); padding: 8px 12px; word-break: break-all; text-decoration: none; text-shadow: none; box-shadow: 6px 6px 0 var(--shadow); }
+.big:hover { color: var(--bg); background: var(--intense); }
+footer { padding: 24px clamp(16px, 4vw, 64px); border-top: 3px double var(--line4); }
+footer p { margin: 0; max-width: none; font: 400 14px var(--mono); color: var(--muted); }
+footer a { color: var(--intense); }
+
+/* Arriving through the 404 page's portal: the vortex's navy covers the first paint (the same stops as its veil
+   in portal.js) until arrive.js's canvas takes over and drains it away. */
+html.arriving::after { content: ''; position: fixed; inset: 0; z-index: 2147483646;
+  background: radial-gradient(circle farthest-corner at 50% 50%, #16498a 0%, #0b2c5c 9.4%, #05132e 47%, #020814 135%); }
+.portal-arrive { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 2147483647; pointer-events: none; display: block; }
