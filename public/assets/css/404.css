@@ -560,3 +560,83 @@ canvas.dlg-page { width: 48px; height: 56px; transform: none; filter: var(--scre
 .swap-key { width: 110px; margin: 18px 0 4px; }
 .swap-key svg { display: block; width: 100%; animation: key-in .8s var(--ease-out) both; }
 
+/* ---------- motion ---------- */
+@keyframes grain { 0% { transform: translate(0); } 20% { transform: translate(-61px, 48px); } 40% { transform: translate(37px, -72px); } 60% { transform: translate(-23px, 93px); } 80% { transform: translate(70px, 24px); } to { transform: translate(0); } }
+/* Arcade blink with a warm-up, on the lit layer (.digits::after). 0%: switches on dull; the ease takes it
+   smoothly up to full brightness at 62%; steps(1) holds it there, then cuts to off at 78% (unlit phosphor shows
+   through) and holds off until the cycle restarts. Change 62% for a longer or shorter warm-up, 78% for the
+   blink, .3 for how dull it comes back on. */
+@keyframes arcade {
+  0% { opacity: .3; animation-timing-function: cubic-bezier(.4, 0, .3, 1); }
+  62% { opacity: 1; animation-timing-function: steps(1, end); }
+  78% { opacity: 0; animation-timing-function: steps(1, end); }
+  100% { opacity: 0; }
+}
+@keyframes caret { 50% { opacity: 0; } }
+@keyframes blink-text { 50% { color: transparent; text-shadow: none; } }
+@keyframes roll { to { transform: translateY(100px); } }
+@keyframes hum { 0%, 93%, 100% { opacity: 1; } 94% { opacity: .55; } 94.6% { opacity: 1; } 95.4% { opacity: .7; } 96% { opacity: 1; } }
+@keyframes key-in { from { opacity: 0; transform: translateY(8px) rotate(-8deg); } to { opacity: 1; transform: none; } }
+@keyframes dlg-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes meter-pulse { from { box-shadow: 0 0 0 rgba(var(--neon-rgb), 0); } to { box-shadow: 0 0 18px rgba(var(--neon-rgb), .7); } }
+@keyframes room-in { 0% { opacity: 0; transform: translate(-50%, 8px); } 12%, 70% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; } }
+@keyframes tour-in { from { opacity: 0; transform: translateY(4px); } }
+@keyframes marquee { to { transform: translateX(-50%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  body::before { animation: none !important; }
+  .digits::after { animation: none; opacity: 1; } /* stays lit */
+  .hiding::after, .rec-blink, .g-meter-time.urgent { animation: none !important; }
+  .js .intro { display: none; }
+  .band-inner { animation: none; flex-wrap: wrap; width: auto; padding: 0 16px; gap: 12px 40px; }
+  .secret-spot { width: 100%; height: 100%; opacity: .045 !important; transform: none !important; -webkit-mask-image: none; mask-image: none; }
+  .secret { width: 100% !important; height: 100% !important; transform: none !important; }
+  .g-room.show { animation: none; opacity: 1; }
+}
+
+/* ---------- smaller screens ---------- */
+@media (max-width: 1180px) { .nav-links { display: none; } .nav-tools { margin-left: auto; } }
+@media (max-width: 1000px) { .recover { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 860px) {
+  .hero { grid-template-columns: 1fr; grid-template-areas: "head" "feed" "play"; grid-template-rows: auto; min-height: 0; row-gap: 24px; }
+  .stage-wrap { width: 100%; aspect-ratio: 4 / 5; }
+  .crumbs { margin-bottom: 24px; }
+  .g-controls { margin-top: 0; }
+  .g-keys, .g-card-keys { display: none; }
+  .g-say { bottom: 104px; max-width: 82%; font-size: 14px; }
+  .g-meter-row { min-width: 0; gap: 8px; }
+  .g-meter-label { font-size: 12px; }
+  .g-meter-word, .g-meter-time { font-size: 13px; }
+  .g-meter-bar i { width: 10px; height: 8px; }
+  .exit { font-size: 13px; padding: 5px 8px; }
+  .g-big { width: 100%; padding: 12px 14px; }
+  .g-big b { font-size: 18px; }
+  .g-card { padding: 16px; gap: 8px; }
+  .foot { grid-template-columns: 1fr; }
+  .foot-side { align-items: flex-start; text-align: left; }
+  .foot-links { justify-content: flex-start; }
+  .band { flex-direction: column; align-items: stretch; gap: 12px; }
+}
+@media (max-width: 640px) {
+  .nav { gap: 10px; flex-wrap: wrap; padding-top: 10px; padding-bottom: 10px; }
+  .nav-tools { width: 100%; margin-left: 0; justify-content: flex-start; gap: 6px; }
+  .search { order: -1; width: 100%; }
+  .search input { width: 100%; height: 44px; font-size: 16px; }
+  .chip { height: 44px; padding: 0 9px; font-size: 13px; }
+  .pill { height: 44px; padding: 0 12px; font-size: 14px; margin-left: auto; }
+  .fields { grid-template-columns: 1fr; }
+  .dlg { padding: 20px; }
+  .speech { font-size: 18px; }
+  .speech.big { font-size: 26px; }
+  .crit { box-shadow: 8px 6px 0 var(--shadow); }
+}
+
+
+/* The reward's journey (portal-go.js): the portal transition, full screen over everything. Once it has painted,
+   the page underneath is hidden so nothing else spends frames (the live region stays for screen readers). */
+.portal-ov { position: fixed; inset: 0; z-index: 2147483647; background: #05080f; cursor: pointer; }
+.portal-ov canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.portal-ov p { position: absolute; margin: 0; padding: 4px 10px; background: rgba(1, 6, 16, .6); pointer-events: none; }
+.portal-skip { right: 16px; bottom: 14px; font: 400 14px 'IBM MDA', 'Courier New', monospace; color: rgba(223, 241, 255, .8); }
+.portal-on body > :not(.portal-ov):not([aria-live]) { visibility: hidden !important; }
