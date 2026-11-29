@@ -221,3 +221,118 @@ async function go(route, navigate = () => location.assign(route)) {
   announce(t('portalGo', { route }));
   m.goThrough(route, { navigate, text: { skip: t('portalSkip') }, onStart: () => { game.destroy(); sound.setOn(false); } });
 }
+document.addEventListener('click', (e) => {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // new tab etc.: the plain link
+  const a = e.target.closest?.('a[href]');
+  if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
+  const route = realPath(a.href);
+  if (!route) return;
+  e.preventDefault();
+  go(route);
+});
+// Warm the portal up once the opening is over and the page is idle, so the first click starts it at once (not
+// during the opening: loading it there stalled the globe).
+function warmPortal() {
+  if (RM) return;
+  setTimeout(() => (window.requestIdleCallback || setTimeout)(() => loadPortal().then((m) => m.warm?.()).catch(() => {}), { timeout: 3000 }), 1500);
+}
+// Coming back here with the browser's Back button after the portal: the page may be restored as it was left
+// (vortex on, game stopped). Start it fresh instead.
+addEventListener('pageshow', (e) => { if (e.persisted && going) location.reload(); });
+let redirectTimer = 0;
+function startRedirect(which) {
+  if (!guess) return;
+  const box = $(`#${which}-redirect`), span = box.querySelector('span'), stay = box.querySelector('button');
+  stopRedirect();
+  let n = 8;
+  box.hidden = false;
+  stay.hidden = false;
+  const tick = () => {
+    span.textContent = t('redirectIn', { route: guess.path, n: fmtNum(n) });
+    if (n-- <= 0) { stopRedirect(); go(guess.path); }
+  };
+  tick();
+  announce(span.textContent);
+  redirectTimer = setInterval(tick, 1000);
+  stay.onclick = () => cancelRedirect(which);
+}
+function stopRedirect() { clearInterval(redirectTimer); redirectTimer = 0; }
+function cancelRedirect(which) {
+  const box = $(`#${which}-redirect`);
+  if (!redirectTimer || box.hidden) return;
+  stopRedirect();
+  box.querySelector('span').textContent = t('redirectOff');
+  box.querySelector('button').hidden = true;
+}
+
+function found(secs, key) {
+  store.lastTime = secs;
+  store.history = [...(store.history || []), { path, spot: key, t: secs, d: Date.now() }].slice(-60);
+  persist();
+  sound.giggle();
+  const sayEl = $('#found-say');
+  if (guess) fillWithCode(sayEl, t('found.' + personality), guess.path);
+  else sayEl.textContent = t('foundNoGuess');
+  $('#found-time').textContent = t('tookYou', { t: fmtNum(secs) }) + (peeked ? ' ' + t('peeked') : '');
+  const take = $('#take-me');
+  take.href = guess ? guess.path : '/';
+  take.textContent = guess ? t('takeMe', { route: guess.path }) : t('home');
+  $('#scratch-status').textContent = '';
+  $('#found-redirect').hidden = true;
+  renderOthers();
+  const dp = $('#dlg-page');
+  setTimeout(() => {
+    el.dlgFound.showModal();
+    drawPreview(dp, look.them);
+    announce(sayEl.textContent);
+    startRedirect('found');
+  }, RM ? 0 : 700);
+}
+
+function endSwap(won, where) {
+  if (won) {
+    store.hasKey = true;
+    persist();
+    el.atticBtn.hidden = false;
+  }
+  $('#swap-title').textContent = won ? t('survived') : t('caught');
+  $('#swap-sub').textContent = won ? (guess ? t('survivedRoute', { route: guess.path }) : '') : `${t('caughtWhere', { where })} ${t('caughtSub')}`;
+  $('#swap-key').hidden = !won;
+  $('#open-attic').hidden = !won;
+  $('#swap-redirect').hidden = true;
+  const take = $('#swap-take');
+  take.href = guess ? guess.path : '/';
+  take.textContent = guess ? t('takeMe', { route: guess.path }) : t('home');
+  setTimeout(() => {
+    el.dlgSwap.showModal();
+    announce(`${$('#swap-title').textContent} ${$('#swap-sub').textContent}`);
+    if (won) startRedirect('swap');
+  }, RM ? 0 : 700);
+}
+
+// ---------- characters ----------
+for (const who of ['you', 'them']) {
+  const row = $('#pick-' + who);
+  for (const id of CHARACTER_IDS) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'g-char'; b.dataset.id = id;
+    const cv = document.createElement('canvas');
+    cv.setAttribute('aria-hidden', 'true');
+    const name = document.createElement('span');
+    b.append(cv, name);
+    const show = () => { el.blurb.textContent = `${t('ch.' + id)}: ${t('chb.' + id)}`; animate(b); };
+    b.addEventListener('click', () => { look[who] = id; applyLook(); el.blurb.textContent = `${t('ch.' + id)}: ${t('chb.' + id)}`; });
+    b.addEventListener('pointerenter', show);
+    b.addEventListener('focus', show);
+    b.addEventListener('pointerleave', () => still(b));
+    b.addEventListener('blur', () => still(b));
+    row.append(b);
+  }
+}
+function applyLook() {
+  game.setLook(look);
+  store.look = { ...look };
+  persist();
+  for (const who of ['you', 'them']) $('#pick-' + who).querySelectorAll('.g-char').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === look[who])));
+  el.castNow.textContent = t('castVs', { a: t('ch.' + look.you), b: t('ch.' + look.them) });
+}
