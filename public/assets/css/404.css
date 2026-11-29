@@ -292,3 +292,68 @@ h1 { display: flex; flex-direction: column; margin: 14px 0 16px; line-height: .8
 .g-hud { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
 .g-hud > * { pointer-events: auto; }
 
+/* Proximity (you seek) or danger (you hide): a word and ten bars that brighten as it gets close.
+   One colour only, so danger is shown the way the card could: reverse video, then blinking. */
+.g-meter { position: absolute; left: 3%; top: 3.4%; display: grid; gap: 6px; padding: 8px 10px 9px; pointer-events: none;
+  background: rgba(1, 6, 16, .86); border: 3px double rgba(var(--feed-rgb), .6); --seg: #2f78c4; --glow: transparent; }
+.g-meter-row { display: flex; align-items: baseline; gap: 10px; min-width: 176px; }
+.g-meter-label { font: 400 13px/1 var(--mono); text-transform: uppercase; color: var(--muted); }
+.g-meter-word { font: 400 15px/1 var(--mono); text-transform: uppercase; color: var(--seg); text-shadow: 0 0 8px var(--glow); }
+.g-meter-time { margin-left: auto; font: 400 15px/1 var(--mono); color: var(--intense); }
+.g-meter-time.urgent { color: var(--bg); background: var(--intense); padding: 0 4px; text-shadow: none; animation: caret 1.06s steps(1, end) 4; }
+.g-meter-bar { display: flex; gap: 3px; }
+.g-meter-bar i { width: 15px; height: 9px; background: rgba(var(--text-rgb), .12); transition: background-color .25s, box-shadow .25s; }
+.g-meter-bar i.on { background: var(--seg); box-shadow: 0 0 6px var(--glow); }
+.g-meter[data-level="cool"] { --seg: #5fa8ec; }
+.g-meter[data-level="warm"] { --seg: #9fd4ff; --glow: rgba(var(--neon-rgb), .6); }
+.g-meter[data-level="hot"] { --seg: #dff1ff; --glow: rgba(var(--neon-rgb), .9); border-color: rgba(var(--feed-rgb), .85); }
+.g-meter[data-level="burning"] { --seg: #ffffff; --glow: rgba(var(--neon-rgb), 1); border-color: var(--intense); animation: meter-pulse .6s ease-in-out infinite alternate; }
+.g-meter.danger { --seg: #24537a; }
+.g-meter.danger[data-level="cool"] { --seg: #4a94d0; }
+.g-meter.danger[data-level="warm"] { --seg: #7cc4ff; --glow: rgba(var(--neon-rgb), .6); }
+.g-meter.danger[data-level="hot"], .g-meter.danger[data-level="burning"] { --seg: #ffffff; --glow: rgba(var(--neon-rgb), .95); border-color: var(--intense); background: rgba(0, 32, 72, .9); }
+
+.exit {
+  position: absolute; right: 3%; top: 3.4%; display: inline-flex; gap: .5em; align-items: center;
+  padding: 6px 10px; font: 400 14px/1 var(--mono); letter-spacing: .06em;
+  color: var(--bg); text-decoration: none; background: var(--text); border: 2px solid var(--text); text-shadow: none;
+  box-shadow: 4px 4px 0 var(--shadow), 0 0 18px rgba(var(--neon-rgb), .35);
+}
+.exit:hover, .exit:focus-visible { background: var(--intense); }
+
+.g-room { position: absolute; left: 50%; bottom: 3.4%; margin: 0; transform: translateX(-50%); pointer-events: none; white-space: nowrap; opacity: 0;
+  font: 400 22px/1 var(--mono); text-transform: uppercase; color: #eef8ff; padding: 4px 10px; background: rgba(1, 6, 16, .7);
+  text-shadow: 0 0 2px #ffffff, 0 0 10px rgba(var(--neon-rgb), 1), 0 0 24px rgba(var(--neon-rgb), .5); }
+.g-room.show { animation: room-in 2.6s ease both; }
+.g-say { position: absolute; left: 50%; bottom: 52px; width: max-content; max-width: min(62%, 460px); margin: 0; padding: 7px 14px; pointer-events: none;
+  text-align: center; font: 400 15px/1.35 var(--mono); color: var(--intense); background: rgba(1, 6, 16, .92);
+  border: 3px double rgba(var(--feed-rgb), .6); opacity: 0; transform: translate(-50%, 6px); transition: opacity .35s, transform .35s; }
+.g-say.show { opacity: 1; transform: translate(-50%, 0); }
+.g-say:empty { display: none; }
+.g-keys { position: absolute; left: 3%; bottom: 3.4%; margin: 0; pointer-events: none; font: 400 13px/1 var(--mono); color: var(--muted); background: rgba(1, 6, 16, .7); padding: 3px 6px; }
+/* USE is a keycap. */
+.g-use { position: absolute; right: 2.6%; bottom: 3%; width: 78px; height: 78px; border-radius: 6px; display: grid; place-items: center; align-content: center; gap: 2px;
+  cursor: pointer; font: 400 15px/1 var(--mono); text-transform: uppercase; color: var(--bg); text-shadow: none;
+  background: linear-gradient(180deg, #eef8ff, var(--text)); border: 3px solid var(--shadow);
+  box-shadow: 0 6px 0 #2f78c4, 0 0 24px rgba(var(--neon-rgb), .55); transition: opacity .2s, transform .12s, box-shadow .12s; }
+.g-use small { font: 400 12px var(--mono); opacity: .75; }
+.g-use:active { transform: translateY(5px); box-shadow: 0 1px 0 #2f78c4; }
+.g-use:disabled { opacity: .35; cursor: default; box-shadow: 0 6px 0 #1b4670; }
+.g-use:focus-visible { outline-offset: 4px; }
+/* Every spot as a button, for keyboard and screen readers. Hidden until something inside has focus. */
+.g-spots { position: absolute; left: 3%; top: 64px; max-width: min(340px, 70%); padding: 12px 14px; background: rgba(1, 6, 16, .97); border: 4px double var(--text);
+  clip-path: inset(50%); opacity: 0; }
+.g-spots:focus-within { clip-path: none; opacity: 1; }
+.g-spots-title { margin: 0 0 6px; font: 400 13px var(--mono); text-transform: uppercase; color: var(--muted); }
+.g-spots ul { display: grid; gap: 2px; max-height: 50vh; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.g-spots button { width: 100%; padding: 5px 6px; cursor: pointer; text-align: left; font: 400 14px var(--mono); color: var(--text); background: none; border: 0; }
+.g-spots button:hover, .g-spots button:focus-visible { background: var(--text); color: var(--bg); text-shadow: none; outline: none; }
+.g-spots button:hover small, .g-spots button:focus-visible small { color: var(--bg); }
+.g-spots small { color: var(--muted); }
+
+.g-count { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; align-content: center; gap: 10px; pointer-events: none; text-align: center; }
+.g-count.g-small { inset: 64px 0 auto; }
+.g-count-n { font: 400 clamp(64px, 10vw, 128px) / .9 var(--mono); color: #eef8ff; text-shadow: 0 0 8px rgba(var(--neon-rgb), 1), 0 0 30px rgba(var(--neon-rgb), .6); }
+.g-count.g-small .g-count-n { font-size: clamp(42px, 5vw, 64px); }
+.g-count-cap { font: 400 clamp(17px, 1.8vw, 24px) / 1.2 var(--mono); color: var(--intense); padding: 4px 10px; background: rgba(1, 6, 16, .75); }
+
