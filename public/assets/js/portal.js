@@ -481,3 +481,85 @@ const TUFTS = Array.from({ length: 220 }, (_, i) => {
 const PLAIN = { sketch: ['#efe9dc', '#f6f3ea'], neon: ['#071a36', '#01040c'], hybrid: ['#0e1522', '#05080f'] };
 const ROADC = { sketch: ['#e7e0d0', '#dbd2bf'], neon: ['#0c2449', '#06142b'], hybrid: ['#1a2333', '#101724'] }; // top, side face
 
+// Hills on the horizon, far enough to count as infinitely far: they turn with the camera but never slide.
+const hillAt = (az) => 0.012 + 0.024 * Math.max(0, 0.5 * Math.sin(az * 3) + 0.32 * Math.sin(az * 7 + 1) + 0.18 * Math.sin(az * 13 + 2) + 0.12);
+function drawLand(ctx, c, t, S, style, W, H) {
+  const dark = style !== 'sketch';
+  const yaw = Math.atan2(c.F[2], c.F[0]), half = Math.atan(W / 2 / c.f) + 0.35;
+  const top = [], base = [];
+  for (let i = 0; i <= 72; i++) {
+    const az = yaw - half + (2 * half * i) / 72, e = hillAt(az);
+    const far = 1e5, cp = Math.cos(e);
+    const a = P3(c, [c.px + Math.cos(az) * cp * far, c.py + Math.sin(e) * far, c.pz + Math.sin(az) * cp * far]);
+    const b = P3(c, [c.px + Math.cos(az) * far, c.py, c.pz + Math.sin(az) * far]);
+    if (a && b) { top.push(a); base.push(b); }
+  }
+  if (base.length > 1 && base[0][0] > base.at(-1)[0]) { top.reverse(); base.reverse(); }
+  const hy = base.length ? base[base.length >> 1][1] : H / 2;
+  if (!S.paper) { // neon: a glow along the horizon
+    const g = ctx.createLinearGradient(0, hy - H * 0.35, 0, hy + H * 0.15);
+    g.addColorStop(0, 'rgba(70,170,255,0)'); g.addColorStop(0.7, 'rgba(70,170,255,.13)'); g.addColorStop(1, 'rgba(70,170,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, hy - H * 0.35, W, H * 0.5);
+  }
+  fillPoly(ctx, [...top, ...base.slice().reverse()], dark ? 'rgba(124,196,255,.04)' : 'rgba(20,20,20,.04)');
+  ink(ctx, top, { id: 14000, w: 1.6, color: S.ink, amp: S.boil * 0.6, alpha: dark ? 0.32 : 0.38 });
+  // the plain, from the horizon to the bottom of the frame
+  const g = ctx.createLinearGradient(0, hy, 0, Math.max(hy + 1, H));
+  g.addColorStop(0, PLAIN[style][1]); g.addColorStop(1, PLAIN[style][0]);
+  fillPoly(ctx, [...base, [base.at(-1)[0] + W, H * 3], [base[0][0] - W, H * 3]], g);
+  ink(ctx, base, { id: 0, w: 1, color: S.ink, alpha: dark ? 0.18 : 0.22 });
+  // stones and tufts, fading into the distance (grouped by distance so each group is one stroke)
+  const bands = [[0, 700, 0.55], [700, 1400, 0.42], [1400, 2200, 0.28], [2200, FAR, 0.15]];
+  // Flat ends and mitred corners: with round ones, these screen-wide paths made the GPU spend 2-3x as long on
+  // the land (measured), and the round state leaked into everything drawn after them.
+  ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
+  for (const [z0, z1, al] of bands) {
+    const B = new Path2D();
+    let any = false;
+    for (const st of STONES) {
+      const z = camPt(c, ...st[0])[2];
+      if (z < Math.max(z0, NEAR + 30) || z >= z1) continue;
+      const pts = st.map((p) => P3(c, p));
+      if (pts.some((p) => !p || p[0] < -60 || p[0] > W + 60)) continue;
+      pts.forEach(([x, y], k) => (k ? B.lineTo(x, y) : B.moveTo(x, y))); B.closePath(); any = true;
+    }
+    for (const tf of TUFTS) {
+      const z = camPt(c, ...tf[0])[2];
+      if (z < Math.max(z0, NEAR + 30) || z >= z1) continue;
+      const pts = tf.map((p) => P3(c, p));
+      if (pts.some((p) => !p || p[0] < -60 || p[0] > W + 60)) continue;
+      for (let k = 0; k < 6; k += 2) { B.moveTo(...pts[k]); B.lineTo(...pts[k + 1]); } any = true;
+    }
+    if (!any) continue;
+    ctx.globalAlpha = al; ctx.strokeStyle = S.ink; strokeW(ctx, B, clamp((1.6 * c.f) / ((z0 + Math.min(z1, 2600)) / 2 + 200), 0.7, 2.2));
+  }
+  ctx.globalAlpha = 1;
+  // the road slab: side faces that face the camera, then the top
+  const [eR, eL] = EDGES, [bR, bL] = BOTTOMS;
+  if (c.pz > RW) fillPoly(ctx, poly(c, [...eR, ...bR.slice().reverse()]), ROADC[style][1]);
+  if (c.pz < -RW) fillPoly(ctx, poly(c, [...eL, ...bL.slice().reverse()]), ROADC[style][1]);
+  fillPoly(ctx, poly(c, [...eR, ...eL.slice().reverse()]), ROADC[style][0]);
+  if (c.pz > RW) chunked(ctx, c, bR, 1.8, { id: 5100, color: S.ink, amp: S.boil * 0.6, alpha: 0.55 });
+  if (c.pz < -RW) chunked(ctx, c, bL, 1.8, { id: 5150, color: S.ink, amp: S.boil * 0.6, alpha: 0.55 });
+  HOLES.forEach((h, i) => { const sp = poly(c, h); if (sp.length > 2) ink(ctx, sp, { id: 5600 + i * 30, w: clamp(1.6 * ppu(c, h[0]), 0.6, 3), color: S.ink, amp: S.boil * 0.6, alpha: 0.7, close: true, fill: PLAIN[style][0] }); });
+  CRACKS.forEach((cr, i) => { const z = camPt(c, ...cr[0])[2]; if (z > NEAR && z < FAR) for (const run of lines(c, cr)) ink(ctx, run, { id: 6000 + i * 40, w: clamp(1.4 * ppu(c, cr[0]), 0.5, 3), color: S.ink, amp: S.boil * 0.5, alpha: 0.6 }); });
+  // the edges: the lines that glow in neon
+  for (const [e, id] of [[eR, 5000], [eL, 5050]]) chunked(ctx, c, e, 3, { id, color: S.ink, amp: S.boil, glow: S.glowFx && !S.paper ? S.glowFx : null, lite: true });
+}
+
+// ---- the portal: a dark gate standing across the road (the plane x = PX) ----
+// A jagged stone arch twice his height around a void: black at the heart, thin spiral arms turning into a
+// faint eye, a cold electric rim that beats like a heart, lightning crawling round the rim, debris pulled in
+// from outside, and cracks in the road at its feet. It should look like it could swallow him.
+const OPEN_R = 140;                          // the round heart of the opening, where the vortex starts
+const PW = 360, PHT = 520;                   // frame width and height (he's ~210 tall)
+const OPEN_W = 290, OPEN_H = 470;            // the opening
+function archLine(w, h, lift, jag, seed, n0 = 22) {
+  const r = w / 2, pts = [];
+  const push = (z, y, i) => pts.push([PX, y + (jag ? n(i, seed) * jag : 0), z + (jag ? n(i, seed + 1) * jag : 0)]);
+  push(-r, lift, 0);
+  for (let i = 1; i <= 6; i++) push(-r, lift + ((h - r) * i) / 6, i);
+  for (let i = 0; i <= n0; i++) { const a = Math.PI + (i / n0) * Math.PI; push(Math.cos(a) * r, lift + h - r - Math.sin(a) * r * 0.95, 10 + i); }
+  for (let i = 5; i >= 0; i--) push(r, lift + ((h - r) * i) / 6, 40 + i);
+  return pts;
+}
