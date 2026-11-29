@@ -11,6 +11,7 @@
 // One requestAnimationFrame loop, no libraries. The map is painted once to an offscreen canvas; each
 // frame draws the visible part of it, the players, then a fog layer with the lights cut out of it.
 import * as sound from './sound.js';
+import { tintMatrix, tintContext } from './tint.js';
 
 // ---------- world ----------
 const T = 40;                    // tile size, world units
@@ -865,6 +866,10 @@ export function createGame(canvas, cb = {}, opts = {}) {
   const ctx = canvas.getContext('2d');
   const mapC = document.createElement('canvas'), mctx = mapC.getContext('2d');
   const fogC = document.createElement('canvas'), fctx = fogC.getContext('2d');
+  // The look's --screen filter (the red tint) is applied to the colours as they're set (tint.js), not as a CSS filter
+  // on the canvas: that was a second full pass over the canvas on the GPU every frame. Same picture to within 1/255.
+  const tint = tintMatrix(getComputedStyle(canvas).getPropertyValue('--screen'));
+  if (tint) { tintContext(ctx, tint); tintContext(mctx, tint); tintContext(fctx, tint); canvas.style.filter = 'none'; }
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   let RM = motion.matches;
   motion.addEventListener?.('change', (e) => { RM = e.matches; });
@@ -889,7 +894,9 @@ export function createGame(canvas, cb = {}, opts = {}) {
   function resize() {
     const r = canvas.getBoundingClientRect();
     if (!r.width || !r.height) return;
-    dpr = Math.min(2, window.devicePixelRatio || 1);
+    // At most 1.5 canvas pixels per CSS pixel: on a 2x screen it looks the same (the room is soft-lit and filtered),
+    // and it is 44% fewer pixels to fill every frame, with a painted map of 20 MB instead of 32.
+    dpr = Math.min(1.5, window.devicePixelRatio || 1);
     BW = Math.round(r.width * dpr); BH = Math.round(r.height * dpr);
     canvas.width = BW; canvas.height = BH;
     fogC.width = Math.ceil(BW / 2); fogC.height = Math.ceil(BH / 2);
@@ -897,6 +904,7 @@ export function createGame(canvas, cb = {}, opts = {}) {
     scale = BW / viewW;
     const want = Math.min(scale, 4096 / WW);
     if (Math.abs(want - ms) > 0.05) { ms = want; paintMap(); }
+    buildGlass();
     snapCam();
   }
   function paintMap() {
@@ -1343,7 +1351,107 @@ export function createGame(canvas, cb = {}, opts = {}) {
       circle(ctx, stick.x0, stick.y0, R, 'rgba(124, 196, 255, .12)', 'rgba(191, 227, 255, .6)', 2 * dpr);
       circle(ctx, stick.x0 + stick.vx * R, stick.y0 + stick.vy * R, 18 * dpr, 'rgba(191, 227, 255, .55)', '#eaf6ff', 2 * dpr);
     }
+    drawGlass();
   }
+
+  // ----- the glass over the room -----
+  // The tube's inner glow (.stage-top), its inner frame that hums (.stage-top::before), the vignette (.scan) and the
+  // rolling scanlines (.scan::before) used to be four layers over this canvas. The canvas changes every frame, so the
+  // GPU blended all four again every frame at the screen's full resolution. Now they're painted once (read from those
+  // elements' CSS, which stays the source of truth) into one image drawn at the end of each frame, and the scanlines are
+  // one pattern fill. The elements are hidden (.glass-drawn). Two images: with the frame, and without it for the
+  // moments the tube hums (its flicker, 11 s apart).
+  const wrap = canvas.closest('.stage-wrap');
+  const stageTop = wrap?.querySelector('.stage-top'), scanEl = wrap?.querySelector('.scan');
+  let glassOn = null, glassOff = null, scanPat = null, scanA = 0;
+  const px = (v) => parseFloat(v) || 0;
+  function shadows(str) { // computed box-shadow -> [{ color, x, y, blur, spread, inset }]
+    if (!str || str === 'none') return [];
+    return str.split(/,(?![^(]*\))/).map((s) => {
+      const color = (s.match(/rgba?\([^)]*\)|#[0-9a-f]+/i) || ['transparent'])[0];
+      const n = s.replace(color, '').match(/-?[\d.]+px/g)?.map(px) || [];
+      return { color, x: n[0] || 0, y: n[1] || 0, blur: n[2] || 0, spread: n[3] || 0, inset: /inset/.test(s) };
+    });
+  }
+  const radius = (cs) => { const v = cs.borderTopLeftRadius.split(' ').map(px); return { x: v[0], y: v[1] ?? v[0] }; };
+  function rrPath(c, x, y, w, h, r) { c.beginPath(); c.roundRect(x, y, w, h, [{ x: r.x * dpr, y: r.y * dpr }]); }
+  // box shadows of a rounded box (x, y, w, h in canvas pixels): outer ones outside it, inset ones inside it
+  function boxShadows(c, list, x, y, w, h, r, inset) {
+    const OFF = (BW + BH) * 2;
+    for (const s of list) {
+      if (s.inset !== inset) continue;
+      c.save();
+      // clip to where this shadow may show, then cast it from a shape drawn far off to the left
+      c.beginPath();
+      if (inset) c.roundRect(x, y, w, h, [{ x: r.x * dpr, y: r.y * dpr }]);
+      else { c.rect(-BW, -BH, BW * 3, BH * 3); c.roundRect(x, y, w, h, [{ x: r.x * dpr, y: r.y * dpr }]); }
+      c.clip('evenodd');
+      c.shadowColor = s.color; c.shadowBlur = s.blur * dpr; c.shadowOffsetX = OFF + s.x * dpr; c.shadowOffsetY = s.y * dpr;
+      c.fillStyle = '#000';
+      c.beginPath();
+      const sp = s.spread * dpr * (inset ? -1 : 1);
+      if (inset) { c.rect(x - OFF - w, y - h, w * 3, h * 3); c.roundRect(x - OFF - sp, y - sp, w + 2 * sp, h + 2 * sp, [{ x: r.x * dpr, y: r.y * dpr }]); c.fill('evenodd'); }
+      else { c.roundRect(x - OFF - sp, y - sp, w + 2 * sp, h + 2 * sp, [{ x: r.x * dpr, y: r.y * dpr }]); c.fill(); }
+      c.restore();
+    }
+  }
+  function buildGlass() {
+    glassOn = glassOff = scanPat = null;
+    if (!stageTop || !scanEl || !CanvasRenderingContext2D.prototype.roundRect) return;
+    const top = getComputedStyle(stageTop), ring = getComputedStyle(stageTop, '::before');
+    const scan = getComputedStyle(scanEl), lines = getComputedStyle(scanEl, '::before');
+    const mk = () => { const c = document.createElement('canvas'); c.width = BW; c.height = BH; return c; };
+    const paint = (withRing) => {
+      const c = mk(), x = c.getContext('2d');
+      const tr = radius(top), sh = shadows(top.boxShadow);
+      boxShadows(x, sh, 0, 0, BW, BH, tr, true);
+      if (withRing && ring.display !== 'none') {
+        const ix = 0.014 * BW, iy = 0.014 * BH, rw = BW - 2 * ix, rh = BH - 2 * iy, rr = radius(ring), rs = shadows(ring.boxShadow);
+        boxShadows(x, rs, ix, iy, rw, rh, rr, false);
+        boxShadows(x, rs, ix, iy, rw, rh, rr, true);
+        const bw = px(ring.borderTopWidth) * dpr;
+        if (bw) { x.strokeStyle = ring.borderTopColor; x.lineWidth = bw; rrPath(x, ix + bw / 2, iy + bw / 2, rw - bw, rh - bw, { x: Math.max(0, rr.x - bw / dpr / 2), y: Math.max(0, rr.y - bw / dpr / 2) }); x.stroke(); }
+      }
+      // the vignette: radial-gradient(120% 90% at 50% 50%, transparent 58%, rgba(0, 0, 0, .6) 100%) at .scan's opacity
+      x.save(); x.globalAlpha = px(scan.opacity);
+      x.translate(BW / 2, BH / 2); x.scale(1.2 * BW, 0.9 * BH);
+      const g = x.createRadialGradient(0, 0, 0, 0, 0, 1);
+      g.addColorStop(0.58, 'rgba(0, 0, 0, 0)'); g.addColorStop(1, 'rgba(0, 0, 0, .6)');
+      x.fillStyle = g; x.fillRect(-0.5 / 1.2, -0.5 / 0.9, 1 / 1.2, 1 / 0.9);
+      x.restore();
+      return c;
+    };
+    glassOn = paint(true);
+    glassOff = ring.display === 'none' ? glassOn : paint(false);
+    // scanlines: 2 px clear, 2 px dark (rgba(0, 0, 0, .32)), at .scan's and its ::before's opacity
+    scanA = 0.32 * px(scan.opacity) * px(lines.opacity === '' ? 1 : lines.opacity);
+    const p = Math.max(2, Math.round(4 * dpr)), t = document.createElement('canvas');
+    t.width = 1; t.height = p;
+    const tx = t.getContext('2d'); tx.fillStyle = `rgba(0, 0, 0, ${scanA})`; tx.fillRect(0, Math.round(p / 2), 1, p - Math.round(p / 2));
+    scanPat = ctx.createPattern(t, 'repeat');
+    wrap.classList.add('glass-drawn');
+  }
+  // the frame's hum (@keyframes hum, 11 s): 0-93% lit, 94% .55, 94.6% lit, 95.4% .7, 96% lit
+  function humming(now) {
+    if (RM) return false;
+    const k = (now % 11000) / 11000;
+    return (k > 0.935 && k < 0.946) || (k > 0.95 && k < 0.958);
+  }
+  function drawGlass() {
+    if (!glassOn) return;
+    const now = performance.now();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(humming(now) ? glassOff : glassOn, 0, 0);
+    if (scanPat && scanA > 0) {
+      // rolls down 100 px every 7 s (@keyframes roll); still under reduced motion
+      const off = RM ? 0 : ((now % 7000) / 7000) * 100 * dpr;
+      ctx.translate(0, off % Math.max(2, Math.round(4 * dpr)));
+      ctx.fillStyle = scanPat; ctx.fillRect(0, -8 * dpr, BW, BH + 16 * dpr);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+    }
+  }
+
   function fillPoly(c, pts) {
     c.beginPath(); c.moveTo(pts[0], pts[1]);
     for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]);
@@ -1458,7 +1566,7 @@ export function createGame(canvas, cb = {}, opts = {}) {
   return {
     start, act: () => act(), key, goToSpot, walkTo, resize,
     get spots() { return SPOTS.map(({ i, key: k, name, area, exit }) => ({ i, key: k, name, area, exit, where: tr('where.' + k), room: tr('room.' + area) })); },
-    setCandle(v) { candle = !!v; },
+    setCandle(v) { candle = !!v; buildGlass(); },
     setLook(v) { look = { ...look, ...v }; },
     setNotes(list) { notes = list; if (ms) paintMapSoon(); },
     // pause(true): stop drawing (nothing to see under the opening); pause(false): catch up and carry on

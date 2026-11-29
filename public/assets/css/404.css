@@ -280,6 +280,8 @@ h1 { display: flex; flex-direction: column; margin: 14px 0 16px; line-height: .8
 .stage-top::before { content: ''; position: absolute; inset: 1.4%; border: 1.5px solid rgba(var(--feed-rgb), .35); border-radius: 22px / 26px;
   box-shadow: 0 0 3px rgba(var(--neon-rgb), .6), 0 0 14px rgba(var(--neon-rgb), .25), inset 0 0 3px rgba(var(--neon-rgb), .6), inset 0 0 14px rgba(var(--neon-rgb), .2);
   animation: hum 11s infinite; }
+/* game.js draws all of the glass (glow, frame, vignette, scanlines) into the canvas from these rules, then hides them */
+.stage-wrap.glass-drawn .stage-top { display: none; }
 .scan { position: absolute; inset: 0; opacity: .5; overflow: hidden;
   background: radial-gradient(120% 90% at 50% 50%, transparent 58%, rgba(0, 0, 0, .6) 100%); }
 /* The rolling lines move with a transform (a repaint of the whole box every frame when it was background-position). */
