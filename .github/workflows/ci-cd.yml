@@ -1,0 +1,97 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: Syntax and status codes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check JavaScript syntax
+        run: |
+          find public tools server.mjs -name '*.js' -o -name '*.mjs' | while read -r f; do
+            echo "$f"
+            node --check "$f" || exit 1
+          done
+
+      - name: Check status codes
+        run: |
+          node server.mjs > server.log 2>&1 &
+          curl --silent --retry 20 --retry-delay 1 --retry-connrefused -o /dev/null http://localhost:4040/
+          expect() {
+            code=$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:4040$2")
+            echo "$2 -> $code (expected $1)"
+            [ "$code" = "$1" ]
+          }
+          for p in / /about /pricing /blog /contact; do expect 200 "$p"; done
+          for p in /ghost /deep/lost/page /pricng; do expect 404 "$p"; done
+
+  browser:
+    name: Browser checks
+    runs-on: ubuntu-latest
+    needs: smoke
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: scripts/package-lock.json
+
+      - name: Install Playwright
+        working-directory: scripts
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Run checks
+        run: |
+          node server.mjs > server.log 2>&1 &
+          curl --silent --retry 20 --retry-delay 1 --retry-connrefused -o /dev/null http://localhost:4040/
+          npm run check
+
+      - name: Keep screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots/
+          if-no-files-found: ignore
+
+  deploy:
+    name: Deploy to Vercel
+    runs-on: ubuntu-latest
+    needs: [smoke, browser]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Deploy
+        if: env.VERCEL_TOKEN != ''
+        run: npx --yes vercel@latest deploy --prod --yes --token="$VERCEL_TOKEN"
+
+      - name: Skipped
+        if: env.VERCEL_TOKEN == ''
+        run: echo "No VERCEL_TOKEN secret set, so nothing was deployed."
