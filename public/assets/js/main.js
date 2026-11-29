@@ -7,7 +7,7 @@
 import { state as store, persist } from './store.js';
 import { normalizePath, hash, personalityOf } from './seed.js';
 import { createGame, gameText, CHARACTERS, CHARACTER_IDS, drawPreview, hideSpotFor } from './game.js';
-import { playGlobe, prepareSkull } from './globe.js';
+import { playGlobe, prepareSkull, freeGlobe } from './globe.js';
 import { t, setLang, getLang, detectLang, fmtNum, LANGS } from './i18n.js';
 import * as sound from './sound.js';
 import { guessRoute, searchSite } from './guess.js';
@@ -473,7 +473,7 @@ async function runIntro() {
   if (skipped) {
     game.pause(false);
     el.intro.classList.add('gone');
-    const g = $('#globe'); g.width = g.height = 0;
+    freeGlobe($('#globe'));
     return;
   }
   await playGlobe($('#globe'));
@@ -482,7 +482,7 @@ async function runIntro() {
   el.intro.classList.add('out');
   setTimeout(() => {
     el.intro.classList.add('gone');
-    const g = $('#globe'); g.width = g.height = 0; // free its screen-sized backing store (~12 MB at 1.5x)
+    freeGlobe($('#globe')); // free the screen-sized backing stores (~18 MB each at 2x)
   }, 750);
 }
 

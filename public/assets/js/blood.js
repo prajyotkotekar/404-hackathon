@@ -8,8 +8,8 @@
 // Every so often one gushes. A few long runs crawl down the wall and keep dripping from their tips. Each drop
 // stretches as it speeds up and bursts on the floor into splashes that land in a growing puddle.
 //
-// Cost: one fill for the pool and hanging drips, one per falling drop (its tail fades), a handful of strokes for
-// the wet highlights. No blur, no shadows, no filters.
+// Cost: the pool is one stretched image; one fill for the hanging drips, one per falling drop (its tail fades), a
+// handful of short strokes for the wet highlights. No blur, no shadows, no filters.
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const easeOut = (k) => 1 - Math.pow(1 - k, 3);
@@ -54,12 +54,49 @@ export function createBlood() {
       }
     }
     drops = []; specks = []; puddles = [];
-    fillGrad = ctx.createLinearGradient(0, 0, 0, H);
-    fillGrad.addColorStop(0, '#250004');
-    fillGrad.addColorStop(0.045, '#5e0211');
-    fillGrad.addColorStop(0.09, '#86081b');
-    fillGrad.addColorStop(0.5, '#8f0b1e');
-    fillGrad.addColorStop(1, '#6a0514');
+    const grad = (c) => {
+      const g = c.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, '#250004');
+      g.addColorStop(0.045, '#5e0211');
+      g.addColorStop(0.09, '#86081b');
+      g.addColorStop(0.5, '#8f0b1e');
+      g.addColorStop(1, '#6a0514');
+      return g;
+    };
+    fillGrad = grad(ctx);
+    paintPool(ctx.getTransform().a || 1, grad);
+  }
+
+  // The pool along the top, its dark lip and its sheen are painted once into a small image (the screen's width, the
+  // pool's depth) and stretched to the pulse every frame: the pool only ever changes height. Stroking and filling that
+  // long edge every frame was most of the opening's cost (two ~360-point strokes with round joins and a big fill).
+  let pool = null, poolH = 0;
+  function paintPool(dpr, grad) {
+    let max = 0;
+    for (const v of edge) max = Math.max(max, v);
+    poolH = Math.ceil(max + 4 * u + 2);
+    pool ||= document.createElement('canvas');
+    pool.width = Math.ceil(W * dpr); pool.height = Math.ceil(poolH * dpr);
+    const p = pool.getContext('2d');
+    p.setTransform(dpr, 0, 0, dpr, 0, 0);
+    p.fillStyle = grad(p);
+    p.beginPath();
+    p.moveTo(0, -2);
+    for (let i = 0; i < edge.length; i++) p.lineTo(i * step, edge[i]);
+    p.lineTo(W, -2);
+    p.closePath();
+    p.fill();
+    p.lineJoin = 'round';
+    p.strokeStyle = 'rgba(28, 0, 5, 0.6)';
+    p.lineWidth = 2.4 * u;
+    p.beginPath();
+    for (let i = 0; i < edge.length; i += 2) { const y = edge[i] - 1; if (i) p.lineTo(i * step, y); else p.moveTo(0, y); }
+    p.stroke();
+    p.strokeStyle = 'rgba(255, 130, 142, 0.22)';
+    p.lineWidth = 1.2 * u;
+    p.beginPath();
+    for (let i = 0; i < edge.length; i += 2) { const y = edge[i] - 5 * u; if (i) p.lineTo(i * step, y); else p.moveTo(0, y); }
+    p.stroke();
   }
 
   function release(a) {
@@ -141,13 +178,10 @@ export function createBlood() {
   function draw(ctx, dt) {
     if (!W) return;
     update(Math.min(dt, 0.05));
-    // ---- the pool, the hanging drips, the specks and the puddles: one fill ----
+    // ---- the pool (painted once, stretched to the pulse), then the hanging drips, specks and puddles: one fill ----
+    if (mul > 0.01) ctx.drawImage(pool, 0, 0, pool.width, pool.height, 0, 0, W, poolH * mul);
     ctx.fillStyle = fillGrad;
     ctx.beginPath();
-    ctx.moveTo(0, -2);
-    for (let i = 0; i < edge.length; i++) ctx.lineTo(i * step, edge[i] * mul);
-    ctx.lineTo(W, -2);
-    ctx.closePath();
     for (const a of anchors) {
       if (a.len < 0.5 && a.bead < 0.3) continue;
       const top = edgeAt(a.x) - 4, tip = top + 4 + a.len, x2 = a.x + a.bend * a.len;
@@ -182,17 +216,10 @@ export function createBlood() {
       ctx.fill();
     }
 
-    // ---- wet: a dark lip under the pool's edge, a sheen just above it, light down the left of each neck ----
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = 'rgba(28, 0, 5, 0.6)';
-    ctx.lineWidth = 2.4 * u;
-    ctx.beginPath();
-    for (let i = 0; i < edge.length; i += 2) { const y = edge[i] * mul - 1; if (i) ctx.lineTo(i * step, y); else ctx.moveTo(0, y); }
-    ctx.stroke();
+    // ---- wet: light down the left of each neck (the pool's lip and sheen are in its image) ----
     ctx.strokeStyle = 'rgba(255, 130, 142, 0.22)';
     ctx.lineWidth = 1.2 * u;
     ctx.beginPath();
-    for (let i = 0; i < edge.length; i += 2) { const y = edge[i] * mul - 5 * u; if (i) ctx.lineTo(i * step, y); else ctx.moveTo(0, y); }
     for (const a of anchors) {
       if (a.len < 6 * u) continue;
       const top = edgeAt(a.x), x2 = a.x + a.bend * a.len, n = (a.run ? 0.34 : 0.42) * a.r;

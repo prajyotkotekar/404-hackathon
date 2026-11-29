@@ -47,6 +47,7 @@ const rand = (a, b) => a + Math.random() * (b - a);
 let skullCache = null;
 export function prepareSkull() {
   if (skullCache) return skullCache;
+  prepareDots(); // compile the dots' GPU program during the same wait
   const here = () => skullPoints(CONFIG.dotCount);
   skullCache = new Promise((resolve) => {
     let w;
@@ -59,10 +60,84 @@ export function prepareSkull() {
   return skullCache;
 }
 
+// ---------- the dots on the GPU ----------
+// All 1,500 dots in one WebGL draw call: each is a point whose fragment shader cuts a round, anti-aliased disc.
+// (Stamping a sprite 1,500 times with drawImage cost ~5.5 ms a frame on a 2x screen: the opening ran at ~108 fps
+// uncapped. With this it's the blood that costs most.) The canvas sits over the 2D one (blood and embers), under
+// #intro's vignette. Without WebGL, draw() stamps the sprite as before.
+let dotsGL = null;
+function prepareDots() {
+  if (dotsGL !== null) return dotsGL;
+  dotsGL = false;
+  try {
+    const c = document.createElement('canvas');
+    c.className = 'globe-dots'; c.width = c.height = 1;
+    const gl = c.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false });
+    if (!gl) return dotsGL;
+    const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+    const prog = gl.createProgram();
+    // a = x, y (CSS px), radius (CSS px), alpha. The point is the disc plus a pixel for the soft edge.
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, `attribute vec4 a; uniform vec2 res; uniform float dpr; varying float vR; varying float vA;
+      void main() { gl_Position = vec4(a.x / res.x * 2.0 - 1.0, 1.0 - a.y / res.y * 2.0, 0.0, 1.0);
+        vR = a.z * dpr; vA = a.w; gl_PointSize = 2.0 * vR + 2.0; }`));
+    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, `precision mediump float; uniform vec3 col; varying float vR; varying float vA;
+      void main() { float d = length(gl_PointCoord - 0.5) * (2.0 * vR + 2.0);
+        float cov = clamp(vR - d + 0.5, 0.0, 1.0) * min(1.0, vR * 2.0) * vA;
+        gl_FragColor = vec4(col * cov, cov); }`));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return dotsGL;
+    gl.useProgram(prog);
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    const loc = gl.getAttribLocation(prog, 'a');
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 4, gl.FLOAT, false, 0, 0);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.clearColor(0, 0, 0, 0);
+    const u = { res: gl.getUniformLocation(prog, 'res'), dpr: gl.getUniformLocation(prog, 'dpr'), col: gl.getUniformLocation(prog, 'col') };
+    const maxPt = gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)?.[1] || 1;
+    if (maxPt < 24) return dotsGL;
+    // one invisible point now, so the driver builds the program here and not in the opening's first frame
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0]), gl.DYNAMIC_DRAW);
+    gl.uniform2f(u.res, 1, 1); gl.uniform1f(u.dpr, 1); gl.uniform3f(u.col, 1, 1, 1);
+    gl.drawArrays(gl.POINTS, 0, 1);
+    let lost = false;
+    c.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; });
+    let data = new Float32Array(0), cap = 0;
+    dotsGL = {
+      canvas: c,
+      get ok() { return !lost; },
+      size(w, h, dpr) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); gl.viewport(0, 0, c.width, c.height); gl.uniform2f(u.res, w, h); gl.uniform1f(u.dpr, dpr); },
+      // pts: [{x, y, s, a}], rgb 0..255
+      draw(pts, rgb) {
+        if (pts.length * 4 > cap) { cap = pts.length * 4; data = new Float32Array(cap); gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW); }
+        let n = 0;
+        for (const p of pts) {
+          if (p.a <= 0.01 || p.s <= 0.05) continue;
+          const o = n * 4; data[o] = p.x; data[o + 1] = p.y; data[o + 2] = p.s * 0.94; data[o + 3] = p.a; n++; // 0.94: the old sprite's disc
+        }
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.uniform3f(u.col, rgb[0] / 255, rgb[1] / 255, rgb[2] / 255);
+        if (n) { gl.bufferSubData(gl.ARRAY_BUFFER, 0, data.subarray(0, n * 4)); gl.drawArrays(gl.POINTS, 0, n); }
+      },
+      free() { c.remove(); c.width = c.height = 1; gl.getExtension('WEBGL_lose_context')?.loseContext(); },
+    };
+  } catch { dotsGL = false; }
+  return dotsGL;
+}
+
+// Frees the opening's canvases once it has faded out (their backing stores are screen-sized).
+export function freeGlobe(canvas) {
+  if (canvas) canvas.width = canvas.height = 0;
+  if (dotsGL) { dotsGL.free(); dotsGL = false; }
+}
+
 export async function playGlobe(canvas) {
   const skull = await prepareSkull();
   return new Promise((resolve) => {
     const ctx = canvas.getContext('2d');
+    const gpu = prepareDots() || null;
+    if (gpu) canvas.after(gpu.canvas);
     let W = 0, H = 0, cx = 0, cy = 0, R = 0, frameDt = 0, dotK = 1;
     // haunted-demo: blood seeps along the top of the screen and drips behind the dots (blood.js)
     const blood = createBlood();
@@ -76,6 +151,7 @@ export async function playGlobe(canvas) {
       canvas.width = Math.round(W * dpr);
       canvas.height = Math.round(H * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      gpu?.size(W, H, dpr);
       blood.layout(ctx, W, H);
     }
 
@@ -293,7 +369,10 @@ export async function playGlobe(canvas) {
       blood.draw(ctx, frameDt / 1000);
       embers();
       const k = phase === 'handoff' ? Math.min(1, (clock - phaseStart) / 700) : 0;
-      ctx.fillStyle = `rgb(${accent.map((c, i) => Math.round(base[i] + (c - base[i]) * k)).join(',')})`;
+      const rgb = accent.map((c, i) => Math.round(base[i] + (c - base[i]) * k));
+      if (gpu?.ok) { gpu.draw(particles, rgb); return; }
+      if (gpu) { gpu.canvas.remove(); } // the GPU dropped the context: stamp them below instead
+      ctx.fillStyle = `rgb(${rgb.join(',')})`;
       // Every dot is the same small round image, stamped (drawImage) at its size and alpha: the GPU batches those.
       // (Arcs filled one by one cost more, and many arcs in one path made Chrome draw in software.)
       const col = ctx.fillStyle;
@@ -309,21 +388,32 @@ export async function playGlobe(canvas) {
     // Two embers in the eye sockets: a red glow that fades in once the skull has formed, flickers like a coal, and goes
     // out as the dots scatter. Drawn behind the dots, so it looks lit from inside.
     const sockets = skull.sockets.map((k) => ({ gx: k.x, gy: k.y, gz: k.z, nx: 0, nz: 1, base: 1 }));
+    // The glow is painted once into a small image and stamped with the flicker as its alpha (the same picture: every
+    // stop's alpha was multiplied by it). A new gradient each frame cost a GPU program build the first time the eyes
+    // lit, a ~170 ms freeze mid-opening on a cold start. It's stamped once, invisibly, at the start for the same reason.
+    const ember = document.createElement('canvas');
+    ember.width = ember.height = 128;
+    {
+      const e = ember.getContext('2d'), grd = e.createRadialGradient(64, 64, 0, 64, 64, 64);
+      grd.addColorStop(0, 'rgba(255, 70, 90, .75)');
+      grd.addColorStop(0.18, 'rgba(230, 20, 52, .45)');
+      grd.addColorStop(0.55, 'rgba(150, 0, 28, .16)');
+      grd.addColorStop(1, 'rgba(120, 0, 20, 0)');
+      e.fillStyle = grd; e.fillRect(0, 0, 128, 128);
+    }
+    let emberWarm = false;
     function embers() {
       const t = clock - phaseStart;
       const k = phase === 'globe' ? clamp01((t - 150) / 900) : phase === 'scatter' ? 1 - clamp01(t / 350) : 0; // only once the skull has formed
+      if (!emberWarm) { emberWarm = true; ctx.globalAlpha = 0.004; ctx.drawImage(ember, 0, 0, 4, 4); ctx.globalAlpha = 1; }
       if (k <= 0) return;
       const flick = 0.78 + 0.14 * Math.sin(clock * 0.0047) + 0.08 * Math.sin(clock * 0.0131 + 2);
+      ctx.globalAlpha = Math.min(1, k * flick);
       for (const so of sockets) {
-        const g = globePoint(so, angleNow), x = g.x, y = g.y, r = R * 0.2, a = k * flick;
-        const grd = ctx.createRadialGradient(x, y, 0, x, y, r);
-        grd.addColorStop(0, `rgba(255, 70, 90, ${(0.75 * a).toFixed(3)})`);
-        grd.addColorStop(0.18, `rgba(230, 20, 52, ${(0.45 * a).toFixed(3)})`);
-        grd.addColorStop(0.55, `rgba(150, 0, 28, ${(0.16 * a).toFixed(3)})`);
-        grd.addColorStop(1, 'rgba(120, 0, 20, 0)');
-        ctx.fillStyle = grd;
-        ctx.fillRect(x - r, y - r, r * 2, r * 2);
+        const g = globePoint(so, angleNow), r = R * 0.2;
+        ctx.drawImage(ember, g.x - r, g.y - r, r * 2, r * 2);
       }
+      ctx.globalAlpha = 1;
     }
 
     function frame(now) {
