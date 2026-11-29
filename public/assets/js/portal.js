@@ -396,3 +396,88 @@ function camAt(t, W, H) {
   const F = unit3(tx - px, ty - py, -pz), R = unit3(-F[2], 0, F[0]), U = [R[1] * F[2] - R[2] * F[1], R[2] * F[0] - R[0] * F[2], R[0] * F[1] - R[1] * F[0]];
   return { px, py, pz, F, R, U, f, cr: Math.cos(roll), sr: Math.sin(roll), cx: W / 2, cy: H / 2, a, ax, viewW };
 }
+function unit3(x, y, z) { const l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; }
+function camPt(c, x, y, z) {
+  const dx = x - c.px, dy = y - c.py, dz = z - c.pz;
+  return [dx * c.R[0] + dy * c.R[1] + dz * c.R[2], dx * c.U[0] + dy * c.U[1] + dz * c.U[2], dx * c.F[0] + dy * c.F[1] + dz * c.F[2]];
+}
+function scr(c, q) { const x = q[0] * c.cr - q[1] * c.sr, y = q[0] * c.sr + q[1] * c.cr; return [c.cx + (c.f * x) / q[2], c.cy - (c.f * y) / q[2]]; }
+const P3 = (c, p) => { const q = camPt(c, p[0], p[1], p[2]); return q[2] > NEAR ? scr(c, q) : null; };
+const ppu = (c, p) => c.f / Math.max(NEAR, camPt(c, p[0], p[1], p[2])[2]); // screen pixels per world unit at p
+// A 3D polyline as screen polylines, cut at the near plane.
+function lines(c, pts) {
+  const runs = []; let cur = null, prev = null;
+  for (const p of pts) {
+    const q = camPt(c, p[0], p[1], p[2]);
+    if (prev) {
+      const ain = prev[2] > NEAR, bin = q[2] > NEAR;
+      if (ain && bin) { if (!cur) { cur = [scr(c, prev)]; runs.push(cur); } cur.push(scr(c, q)); }
+      else if (ain || bin) {
+        const k = (NEAR - prev[2]) / (q[2] - prev[2]), m = [lerp(prev[0], q[0], k), lerp(prev[1], q[1], k), NEAR];
+        if (ain) { if (!cur) { cur = [scr(c, prev)]; runs.push(cur); } cur.push(scr(c, m)); cur = null; }
+        else { cur = [scr(c, m), scr(c, q)]; runs.push(cur); }
+      } else cur = null;
+    }
+    prev = q;
+  }
+  return runs;
+}
+// A 3D polygon as a screen polygon, cut at the near plane.
+function poly(c, pts) {
+  const qs = pts.map((p) => camPt(c, p[0], p[1], p[2])), out = [];
+  for (let i = 0; i < qs.length; i++) {
+    const a = qs[i], b = qs[(i + 1) % qs.length], ain = a[2] > NEAR, bin = b[2] > NEAR;
+    if (ain) out.push(scr(c, a));
+    if (ain !== bin) { const k = (NEAR - a[2]) / (b[2] - a[2]); out.push(scr(c, [lerp(a[0], b[0], k), lerp(a[1], b[1], k), NEAR])); }
+  }
+  return out;
+}
+function fillPoly(ctx, pts, fill) {
+  if (pts.length < 3) return;
+  ctx.beginPath(); pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath();
+  ctx.fillStyle = fill; ctx.fill();
+}
+// Long lines (road edges) in chunks, each as thick as its distance allows: thinner as they recede.
+function chunked(ctx, c, pts, wWorld, opts, chunk = 6) {
+  for (let i = 0; i < pts.length - 1; i += chunk) {
+    const seg = pts.slice(i, i + chunk + 1), z = camPt(c, ...seg[seg.length >> 1])[2];
+    if (z > FAR * 1.4) continue;
+    const w = clamp((wWorld * c.f) / Math.max(z, 50), 0.6, 6);
+    for (const run of lines(c, seg)) ink(ctx, run, { ...opts, w, id: (opts.id || 0) + i * 3 });
+  }
+}
+
+// ---- the land ----
+const ASPH = 34, RW = 75;                   // the road: a broken slab 34 high and 150 wide, on an open plain
+const RX0 = -900, RX1 = PX + 260;
+const EDGES = [1, -1].map((side) => {
+  const pts = [];
+  for (let x = RX0, i = 0; x <= RX1; x += 30, i++) {
+    const bite = r01(i, side > 0 ? 1 : 7) > 0.85 ? 6 + r01(i, side > 0 ? 2 : 8) * 12 : 0; // chipped edge
+    pts.push([x, n(i, side > 0 ? 3 : 9) * 2, side * (RW - bite)]);
+  }
+  return pts;
+});
+const BOTTOMS = [1, -1].map((side) => EDGES[side > 0 ? 0 : 1].map(([x], i) => [x, -ASPH, side * (RW + 2 + n(i, side > 0 ? 4 : 10) * 3)]));
+const CRACKS = Array.from({ length: 56 }, (_, i) => {
+  const side = i % 2 ? 1 : -1, x0 = RX0 + 140 + (i * (RX1 - RX0 - 280)) / 56 + n(i, 9) * 40, pts = [[x0, 0.5, side * (RW - 2)]];
+  let x = x0, z = side * (RW - 2);
+  for (let k = 0; k < 3; k++) { x += n(i * 9 + k, 10) * 26; z -= side * (8 + r01(i * 5 + k, 11) * 12); pts.push([x, 0.5, z]); }
+  return pts;
+});
+const HOLES = Array.from({ length: 16 }, (_, i) => {
+  const x = RX0 + 300 + (i * (RX1 - RX0 - 500)) / 16 + n(i, 12) * 80, z = n(i, 13) * 70, r = 10 + r01(i, 14) * 13;
+  return Array.from({ length: 9 }, (_, k) => { const a = (k / 9) * Math.PI * 2; return [x + Math.cos(a) * r * 1.4 * (1 + n(i * 9 + k, 15) * 0.3), 0.6, z + Math.sin(a) * r * (1 + n(i * 9 + k, 16) * 0.3)]; });
+});
+// stones and grass flicks scattered over the plain: they rush past and sell the speed
+const STONES = Array.from({ length: 240 }, (_, i) => {
+  const x = RX0 - 600 + r01(i, 40) * (RX1 - RX0 + 1400), z = (i % 2 ? 1 : -1) * (RW + 40 + r01(i, 41) ** 1.6 * 1500), r = 5 + r01(i, 42) * 12;
+  return Array.from({ length: 7 }, (_, k) => { const a = (k / 7) * Math.PI * 2 + n(i, 43); return [x + Math.cos(a) * r * 1.3, -ASPH + 0.5, z + Math.sin(a) * r]; });
+});
+const TUFTS = Array.from({ length: 220 }, (_, i) => {
+  const x = RX0 - 600 + r01(i, 44) * (RX1 - RX0 + 1400), z = (i % 2 ? -1 : 1) * (RW + 25 + r01(i, 45) ** 1.4 * 1200), h = 9 + r01(i, 46) * 12;
+  return [[x - 5, -ASPH, z], [x - 7, -ASPH + h, z], [x, -ASPH, z], [x + 1, -ASPH + h * 1.2, z], [x + 5, -ASPH, z], [x + 8, -ASPH + h * 0.9, z]];
+});
+const PLAIN = { sketch: ['#efe9dc', '#f6f3ea'], neon: ['#071a36', '#01040c'], hybrid: ['#0e1522', '#05080f'] };
+const ROADC = { sketch: ['#e7e0d0', '#dbd2bf'], neon: ['#0c2449', '#06142b'], hybrid: ['#1a2333', '#101724'] }; // top, side face
+
