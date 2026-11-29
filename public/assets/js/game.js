@@ -444,3 +444,83 @@ function paintWalls(m) {
   m.strokeStyle = C.ink; m.lineWidth = 4; m.stroke();
 }
 
+function paintStars(m) {
+  const r = seeded(404);
+  for (let k = 0; k < 320; k++) {
+    const x = r() * WW, y = r() * WH, s = 0.6 + r() * 1.4;
+    const tx = Math.floor(x / T), ty = Math.floor(y / T);
+    if (isFloor(tx, ty) || nearFloor(tx, ty)) continue;
+    m.globalAlpha = 0.25 + r() * 0.6; m.fillStyle = r() < 0.2 ? C.ice : '#dfe9f5';
+    m.beginPath(); m.arc(x, y, s, 0, 7); m.fill();
+  }
+  m.globalAlpha = 1;
+}
+
+function benches(m, x, y) {
+  m.lineCap = 'round';
+  for (let k = 0; k < 4; k++) {
+    const a0 = (k * Math.PI) / 2 + 0.38, a1 = ((k + 1) * Math.PI) / 2 - 0.38;
+    m.beginPath(); m.arc(x, y, 55, a0, a1); m.strokeStyle = C.ink; m.lineWidth = 15; m.stroke();
+    m.beginPath(); m.arc(x, y, 55, a0, a1); m.strokeStyle = '#2f6aab'; m.lineWidth = 9; m.stroke();
+  }
+  m.lineCap = 'butt';
+}
+
+const PAINT = {
+  rack(m, [x, y, w, h]) {
+    drop(m, x, y, w, h); block(m, x, y, w, h, 16, '#2a3546', '#1b2330');
+    for (let yy = y + 12, k = 0; yy < y + h - 24; yy += 15, k++) {
+      m.fillStyle = '#3d4a5e'; m.fillRect(x + 6, yy, w - 12, 3);
+      m.fillStyle = k % 3 ? C.ice : '#6ee7a0'; m.beginPath(); m.arc(x + 11, yy + 8, 2, 0, 7); m.fill();
+      m.fillStyle = k % 2 ? '#ffd166' : C.ice; m.beginPath(); m.arc(x + 18, yy + 8, 2, 0, 7); m.fill();
+    }
+  },
+  console(m, [x, y, w, h]) {
+    drop(m, x, y, w, h); block(m, x, y, w, h, 12, '#3b4b62', '#283548');
+    for (let i = 0; i < 3; i++) {
+      rr(m, x + 10 + i * 46, y + 6, 38, 20, 3); m.fillStyle = '#0e2a4a'; m.fill(); m.lineWidth = 2; m.strokeStyle = C.ink; m.stroke();
+      m.fillStyle = C.ice; m.fillRect(x + 15 + i * 46, y + 11, 18 + (i % 2) * 8, 2.5); m.fillRect(x + 15 + i * 46, y + 17, 12, 2.5);
+    }
+  },
+  cupboard(m, [x, y, w, h]) {
+    m.lineCap = 'round';
+    for (const [col, dx, dy] of [['#e0d26a', -30, 30], [C.ice, -50, 6], ['#e07a7a', -18, 46]]) {
+      m.beginPath(); m.moveTo(x + 6, y + h - 22); m.bezierCurveTo(x - 10, y + h, x + dx, y + h + dy - 30, x + dx - 10, y + h + dy - 10);
+      m.strokeStyle = C.ink; m.lineWidth = 6; m.stroke(); m.strokeStyle = col; m.lineWidth = 3; m.stroke();
+    }
+    drop(m, x, y, w, h); block(m, x, y, w, h, 18, '#5d6e85', '#495a70');
+    m.fillStyle = '#4b5b70'; for (let k = 0; k < 4; k++) m.fillRect(x + 12, y + 14 + k * 14, w - 24, 4);
+    m.fillStyle = C.ink; m.fillRect(x + w / 2 - 1, y + h - 17, 2, 15);
+    m.fillStyle = '#c9d2dc'; m.fillRect(x + w / 2 - 8, y + h - 11, 4, 5); m.fillRect(x + w / 2 + 4, y + h - 11, 4, 5);
+  },
+  hatch(m, [x, y, w, h]) {
+    m.save(); rr(m, x, y, w, h, 4); m.fillStyle = '#e2b84c'; m.fill(); m.clip();
+    m.strokeStyle = '#1d1d1d'; m.lineWidth = 4;
+    for (let k = -h; k < w; k += 10) { m.beginPath(); m.moveTo(x + k, y + h); m.lineTo(x + k + h, y); m.stroke(); }
+    m.restore();
+    rr(m, x, y, w, h, 4); m.lineWidth = 3; m.strokeStyle = C.ink; m.stroke();
+    rr(m, x + 7, y + 7, w - 14, h - 14, 3); m.fillStyle = '#3a4658'; m.fill(); m.lineWidth = 2; m.stroke();
+    m.fillStyle = '#9aa8b8'; m.fillRect(x + w / 2 - 9, y + h / 2 - 2, 18, 4);
+  },
+  counter(m, [x, y, w, h]) {
+    drop(m, x, y, w, h); block(m, x, y, w, h, 18, '#c59c6d', '#8f6a44');
+    rr(m, x + w / 2 - 48, y + h - 15, 96, 12, 2); m.fillStyle = '#0e2a4a'; m.fill(); m.lineWidth = 1.5; m.strokeStyle = C.ink; m.stroke();
+    m.fillStyle = '#bfe3ff'; m.font = '11px "IBM MDA", monospace'; m.textAlign = 'center'; m.textBaseline = 'middle';
+    m.fillText('LOST & FOUND', x + w / 2, y + h - 8.5);
+    circle(m, x + w - 24, y + 15, 6, '#f0c150', C.ink, 2);
+    m.strokeStyle = C.ink; m.lineWidth = 2; m.beginPath(); m.moveTo(x + 22, y + 22); m.lineTo(x + 46, y + 10); m.stroke();
+    m.beginPath(); m.arc(x + 46, y + 10, 7, Math.PI * 0.9, Math.PI * 1.9); m.fillStyle = '#e07a7a'; m.fill(); m.stroke();
+    rr(m, x + 64, y + 8, 20, 14, 2); m.fillStyle = '#eef4ff'; m.fill(); m.stroke();
+  },
+  door(m, [x, y]) {
+    rr(m, x + 4, y + 18, 46, 24, 2); m.fillStyle = '#16243a'; m.fill(); m.lineWidth = 2.5; m.strokeStyle = C.ink; m.stroke();
+    m.fillStyle = C.ink; m.fillRect(x + 26, y + 18, 2, 24);
+    m.fillStyle = 'rgba(124, 196, 255, .55)'; m.fillRect(x + 10, y + 23, 10, 6); m.fillRect(x + 34, y + 23, 10, 6);
+    rr(m, x + 2, y + 44, 50, 14, 3); m.fillStyle = '#2c3f58'; m.fill(); m.lineWidth = 2; m.stroke();
+  },
+  table(m, { c: [x, y] }) {
+    drop(m, x - 40, y - 40, 80, 80); benches(m, x, y);
+    circle(m, x, y, 38, '#3f86d0'); circle(m, x, y, 30, null, '#6aa9e6', 2);
+    m.save(); m.translate(x - 8, y - 4); m.rotate(-0.3); rr(m, 0, 0, 16, 20, 1); m.fillStyle = C.paper; m.fill(); m.lineWidth = 1.5; m.strokeStyle = C.ink; m.stroke(); m.restore();
+    circle(m, x + 14, y + 10, 5, '#f2f2f2', C.ink, 1.5);
+  },
