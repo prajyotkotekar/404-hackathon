@@ -639,3 +639,59 @@ function drawPortal(ctx, c, ts, S, style, k, surge, hand = 0) {
   fillPoly(ctx, inner, vg);
   const armCol = dark ? S.accent : '#f6f3ea';
   if (hand < 1) {
+  // spiral arms turning inward, and the eye. Each arm starts where it enters the opening (found exactly), rather
+  // than being clipped to it: a clip to the arch made the GPU mask every stroke under it (measured: 60 -> 67 fps).
+  const spin = ts * (0.9 + surge * 3);
+  const armPt = (a, j) => { const r = 300 * (1 - j / 34) ** 1.4 + 6, th = spin + (a * Math.PI) / 3 + 2.6 * Math.log(300 / r); return [PX, PH + Math.sin(th) * r, Math.cos(th) * r * 0.9]; };
+  for (let a = 0; a < 6; a++) {
+    let j0 = 0; while (j0 < 34 && !inOpening(armPt(a, j0))) j0++;
+    if (j0 >= 34) continue;
+    let lo = j0 - 1, hi = j0; // the arm crosses the rim between j0 - 1 and j0
+    if (j0 > 0) for (let b = 0; b < 8; b++) { const m = (lo + hi) / 2; if (inOpening(armPt(a, m))) hi = m; else lo = m; }
+    const pts = [armPt(a, hi)];
+    for (let j = j0 + (hi === j0 ? 1 : 0); j <= 34; j++) pts.push(armPt(a, j));
+    for (const run of L(pts)) ink(ctx, run, { id: 7900 + a * 50, w: (a % 2 ? 1.4 : 2.4) * lw, color: armCol, amp: amp * 0.6, alpha: (a % 2 ? 0.22 : 0.4) * (0.7 + 0.3 * hot) * (1 - hand), glow: a % 2 ? null : GF, lite: true });
+  }
+  const eyeR = (10 + 5 * pulse) * pu, [ex, ey] = Pt([PX, PH, 0]);
+  ink(ctx, ring(ex, ey, eyeR, eyeR, 20), { id: 0, w: 1.6 * lw, color: armCol, alpha: (0.5 + 0.5 * pulse) * (1 - hand), glow: GF, lite: true });
+  }
+  // the stone frame
+  const frame = Pg([...FRAME_OUT, ...FRAME_IN.slice().reverse()]);
+  for (const [i, sh] of SHARDS.entries()) ink(ctx, Pg(sh), { id: 8700 + i * 9, w: 2.4 * lw, color: S.ink, amp, close: true, fill: STONE[style], glow: GS && !S.paper ? GS : null, lite: true });
+  fillPoly(ctx, frame, STONE[style]);
+  if (!dark) { // ink hatching on the stone
+    ctx.save(); ctx.beginPath(); frame.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.clip();
+    ctx.globalAlpha = 0.35; ctx.strokeStyle = S.ink; ctx.lineWidth = Math.max(0.8, 1.2 * lw); ctx.beginPath();
+    for (let i = 0; i < 46; i++) { const y = (i / 46) * (PHT + 20), a = Pt([PX, y, -PW / 2 - 10]), b = Pt([PX, y + 40, PW / 2 + 10]); if (a && b) { ctx.moveTo(...a); ctx.lineTo(...b); } }
+    ctx.stroke(); ctx.globalAlpha = 1; ctx.restore();
+  }
+  for (const run of L(FRAME_OUT)) ink(ctx, run, { id: 8200, w: 4 * lw, color: S.ink, amp, glow: GF && !S.paper ? GF : null, lite: big });
+  for (const run of L(FRAME_IN)) ink(ctx, run, { id: 8400, w: 2.4 * lw, color: S.ink, amp, alpha: 0.85 });
+  for (const [i, cr] of FRAME_CRACKS.entries()) for (const run of L(cr)) ink(ctx, run, { id: 8500 + i * 20, w: 1.6 * lw, color: dark ? S.accent : S.ink, amp: amp * 0.6, alpha: dark ? 0.3 + 0.6 * pulse : 0.75, glow: GS, lite: true });
+  // debris sucked in from outside the frame: specks spiralling down into the eye, faster as they fall
+  for (let i = 0; i < (hand < 1 ? 34 : 0); i++) {
+    const life = frac(ts * (0.35 + r01(i, 80) * 0.25 + surge * 0.6) + r01(i, 81)), r = 320 * (1 - life) ** 1.6 + 4;
+    const th = r01(i, 82) * 6.28 + 3.2 / (r / 120 + 0.25), dth = 0.06 + 0.25 * life;
+    const p = Pt([PX, PH + Math.sin(th) * r, Math.cos(th) * r * 0.9]), q = Pt([PX, PH + Math.sin(th - dth) * (r + 14), Math.cos(th - dth) * (r + 14) * 0.9]);
+    if (p && q) ink(ctx, [p, q], { id: 0, w: 1.6 * lw, color: armCol, alpha: Math.sin(life * Math.PI) * 0.7 * (1 - hand), glow: GS, lite: true });
+  }
+  // the rim: a cold electric edge that beats
+  for (const run of L(ARCH_IN)) ink(ctx, run, { id: 0, w: (1.6 + 1.4 * hot) * lw, color: dark ? '#eaf6ff' : S.ink, glow: dark && !near ? rimRGB : null, lite: big, alpha: dark ? 0.55 + 0.45 * hot : 0.9 });
+  // lightning crawling round the rim: a fresh bolt every 0.3 s, flickering at 12 fps
+  for (let s = 0; s < 2; s++) {
+    const win = Math.floor(ts / 0.3 + s * 0.5), life = frac(ts / 0.3 + s * 0.5);
+    if (r01(win, 90 + s) > 0.62 + surge * 0.35 || life > 0.45) continue;
+    const a0 = Math.floor(r01(win, 92 + s) * (ARCH_IN.length - 6)), span = 3 + Math.floor(r01(win, 94 + s) * 4), bolt = [];
+    for (let j = 0; j <= span * 2; j++) {
+      const t0 = a0 + j / 2, i0 = Math.floor(t0), f = t0 - i0, A = ARCH_IN[i0], B = ARCH_IN[Math.min(i0 + 1, ARCH_IN.length - 1)];
+      const off = j === 0 || j === span * 2 ? 0 : n(j * 17 + win, BF) * 26;
+      bolt.push([PX, lerp(A[1], B[1], f) + off, lerp(A[2], B[2], f) + off * 0.6]);
+    }
+    for (const run of L(bolt)) ink(ctx, run, { id: 0, w: 1.8 * lw, color: dark ? '#ffffff' : S.ink, glow: dark && !near ? rimRGB : null, lite: big, alpha: 1 - life / 0.45 });
+  }
+  // the threshold under the opening, and footing stones: the gate stands on the ground
+  ink(ctx, Pg([[PX, -ASPH, -OPEN_W / 2], [PX, 6, -OPEN_W / 2], [PX, 6, OPEN_W / 2], [PX, -ASPH, OPEN_W / 2]]), { id: 8050, w: 2 * lw, color: S.ink, amp, close: true, fill: STONE[style], alpha: 0.95 });
+  for (const sz of [-(PW + OPEN_W) / 4, (PW + OPEN_W) / 4]) ink(ctx, Pg([[PX, -ASPH, sz - 40], [PX, -ASPH + 26, sz - 32], [PX, -ASPH + 26, sz + 32], [PX, -ASPH, sz + 40]]), { id: 8100 + Math.round(sz), w: 3 * lw, color: S.ink, amp, close: true, fill: STONE[style] });
+  CHALK = chalk0;
+}
+
