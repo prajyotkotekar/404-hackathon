@@ -1,0 +1,343 @@
+/* The haunted look for the 404 page, Séance: a candlelit parlour in the rain, crimson on oxblood. 404.css is the
+   page's structure underneath; this file is its look. html[data-look="seance"] is on the <html> element of every
+   page. haunt.js adds the moving horror (eyes, rain, candle, lamp, sputter) on top.
+
+   The colour: red with a hint of blue. The 404 tube is a pale rose core with a crimson
+   glow (--neon-rgb) and a faint blue-violet outer halo (--haze-rgb), the old ice blue bleeding through the red.
+
+   Contrast: every text token is AA on --bg (measured in tools/check.mjs). */
+
+/* ---------- A. Séance: a candlelit parlour, crimson on oxblood ---------- */
+html[data-look="seance"] {
+  --bg: #22080c; --bg-2: #2b0b10; --bg-3: #380f16; --shadow: #0d0305;
+  --text: #f2d7d3; --text-rgb: 242, 215, 211; --intense: #fff3ef;
+  --muted: #cf98a0; --muted-2: #6e2a35;
+  --accent: #ff4766; --accent-rgb: 255, 71, 102; --accent-deep: #b3203d;
+  --feed: #ffb8c4; --feed-rgb: 255, 184, 196;
+  --neon-rgb: 255, 42, 84; --haze-rgb: 120, 110, 255;
+  --tube-core: #ffe4ea;
+  --room-bg: #12030a; --on-accent: #fff3ef;
+  --line4: rgba(242, 215, 211, .14); --line8: rgba(242, 215, 211, .3);
+  --display: 'IM Fell English', 'Noto Serif Devanagari', 'Noto Serif JP', Georgia, serif;
+  --mono: 'IM Fell English', 'Noto Serif Devanagari', 'Noto Serif JP', Georgia, serif;
+  --label: 'IM Fell English SC', 'IM Fell English', Georgia, serif;
+  --fixed: 'Courier Prime', 'Courier New', monospace;
+  --globe-bg: #1c0609; --globe-dot: 255, 226, 230;
+  --screen: sepia(.25) hue-rotate(138deg) saturate(1.2) brightness(.95);
+  --portal-screen: hue-rotate(140deg) saturate(1.3) brightness(1.05);
+  --portal-bg: #160307;
+  --rad: 6px;
+}
+/* =====================================================================================================
+   The haunted restyle of every part of the page
+   ===================================================================================================== */
+html[data-look] { font-synthesis: weight style; scroll-padding-top: 16px; }
+html[data-look] body {
+  cursor: default;
+  background:
+    radial-gradient(ellipse 70% 50% at 18% -5%, rgba(var(--accent-rgb), .16), transparent 70%),
+    radial-gradient(ellipse 60% 45% at 100% 8%, rgba(var(--haze-rgb), .07), transparent 70%),
+    radial-gradient(ellipse 130% 100% at 50% 40%, transparent 50%, rgba(0, 0, 0, .45) 100%), var(--bg);
+  /* the soft bloom: everything glows a little, like seen through a wet eye */
+  text-shadow: 0 0 .5em rgba(var(--neon-rgb), .22), 0 0 1px rgba(var(--text-rgb), .35);
+}
+/* grain stays, the scanlines go (that was the old monitor) */
+html[data-look] body::before {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.09'/%3E%3C/svg%3E");
+}
+html[data-look] ::selection { background: var(--accent); color: var(--on-accent); }
+html[data-look] :focus-visible { outline: 2px solid var(--intense); outline-offset: 3px; border-radius: 2px; }
+html[data-look] .label { font: 400 14px/1.4 var(--label); letter-spacing: .08em; color: var(--muted); }
+
+/* cursor: a small lantern instead of the block */
+html[data-look] .cursor { width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid rgba(var(--feed-rgb), .8);
+  box-shadow: 0 0 14px rgba(var(--neon-rgb), .55), inset 0 0 8px rgba(var(--neon-rgb), .4); }
+html[data-look] body[data-hot] .cursor { width: 84px; height: 84px; background: rgba(var(--neon-rgb), .18); border-color: var(--feed); }
+html[data-look] body[data-hot] .cursor::after { font: 400 13px var(--label); color: var(--intense); letter-spacing: .1em; }
+
+/* nav: a dark, frosted band instead of reverse video */
+html[data-look] .nav { background: rgba(var(--text-rgb), .035); color: var(--text); border-bottom: 1px solid var(--line4);
+  box-shadow: 0 1px 0 rgba(var(--neon-rgb), .25), 0 10px 40px -20px rgba(var(--neon-rgb), .5); text-shadow: inherit;
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+html[data-look] .nav :focus-visible { outline-color: var(--intense); }
+html[data-look] .brand { font: 400 22px var(--display); letter-spacing: .04em; color: var(--intense); }
+html[data-look] .brand svg { color: var(--intense); }
+html[data-look] .brand svg circle:last-child { fill: var(--accent); filter: drop-shadow(0 0 4px rgba(var(--neon-rgb), .9)); }
+html[data-look] .nav-links a { color: var(--text); font: 400 16px var(--mono); }
+html[data-look] .nav-links a:hover { color: var(--intense); text-decoration-color: var(--accent); }
+html[data-look] .nav-links a:focus-visible { background: none; color: var(--intense); }
+html[data-look] .search::before { content: none; }
+html[data-look] .search input { padding-left: 14px; color: var(--intense); background: rgba(0, 0, 0, .3); border: 1px solid var(--line8); border-radius: var(--rad);
+  caret-color: var(--accent); caret-shape: auto; font: 400 15px var(--mono); }
+html[data-look] .search input:focus { border-color: var(--feed); outline: 2px solid var(--intense); outline-offset: 2px; box-shadow: 0 0 18px rgba(var(--neon-rgb), .35); }
+html[data-look] .search kbd { color: var(--muted); border-color: var(--line8); border-radius: 3px; }
+html[data-look] .chip { color: var(--text); background: rgba(0, 0, 0, .22); border: 1px solid var(--line8); border-radius: var(--rad); font: 400 14px var(--mono); }
+html[data-look] .chip:hover { background: rgba(var(--neon-rgb), .14); border-color: rgba(var(--feed-rgb), .6); }
+html[data-look] .chip:focus-visible { background: rgba(var(--neon-rgb), .18); color: var(--intense); }
+html[data-look] .chip[aria-pressed="true"], html[data-look] .chip-key { color: var(--intense); background: rgba(var(--neon-rgb), .22); border-color: var(--accent); }
+html[data-look] select.chip { background:
+    linear-gradient(45deg, transparent 50%, var(--text) 50%) calc(100% - 14px) 52% / 5px 5px no-repeat,
+    linear-gradient(135deg, var(--text) 50%, transparent 50%) calc(100% - 9px) 52% / 5px 5px no-repeat, rgba(0, 0, 0, .22); }
+html[data-look] select.chip option { color: var(--text); background: var(--bg); }
+html[data-look] .chip-guide::before { background: var(--accent); color: var(--on-accent); border-radius: 50%; font: 400 12px var(--mono); }
+html[data-look] .pill { color: var(--on-accent); background: var(--accent-deep); border: 1px solid var(--accent); border-radius: var(--rad); font: 400 15px var(--mono);
+  box-shadow: 0 0 22px rgba(var(--neon-rgb), .35); text-shadow: none; }
+html[data-look] .pill:hover { color: #fff; box-shadow: 0 0 30px rgba(var(--neon-rgb), .6); }
+html[data-look] .pill:active { transform: scale(.97); box-shadow: 0 0 12px rgba(var(--neon-rgb), .4); }
+html[data-look] .results { background: rgba(var(--text-rgb), .04); background-color: var(--bg-2); border: 1px solid var(--line8); border-radius: var(--rad);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .55), 0 0 40px rgba(var(--neon-rgb), .18); }
+html[data-look] .results a:hover, html[data-look] .results a:focus-visible { background: rgba(var(--neon-rgb), .2); color: var(--intense); }
+html[data-look] .results a:hover code, html[data-look] .results a:focus-visible code { color: var(--feed); }
+
+/* hidden lines: they glow faintly red now */
+html[data-look] .secret { font: 22px/1.25 var(--display); color: var(--feed); }
+
+html[data-look] .crumbs { font: 400 15px var(--mono); }
+html[data-look] .crumbs a { color: var(--text); text-decoration-color: var(--accent); }
+html[data-look] .crumbs code { font: 400 14px var(--fixed); }
+
+/* the error box becomes a framed plaque: two hairlines, a soft glow, a little frosted */
+html[data-look] .crit { border: 1px solid rgba(var(--feed-rgb), .45); border-radius: var(--rad); background: rgba(var(--text-rgb), .03);
+  box-shadow: inset 0 0 0 5px var(--bg), inset 0 0 0 6px rgba(var(--feed-rgb), .18), 0 0 50px rgba(var(--neon-rgb), .12), 0 30px 60px -30px rgba(0, 0, 0, .8); }
+html[data-look] .crit-title { font: 400 15px var(--label); letter-spacing: .1em; color: var(--feed); background: var(--bg); border-radius: 2px; }
+/* Home Back Search in Nosifer, a face with blood running off the letters (Google Fonts, OFL; only these
+   letters are loaded). Crimson so the drips read as blood; no underline, it would cut through the drips. Hindi and
+   Japanese words fall back to the look's own font. */
+html[data-look] .crit-way { font: 400 21px/1.5 'Nosifer', var(--mono); letter-spacing: .02em; color: var(--accent); text-decoration: none;
+  text-shadow: 0 1px 0 rgba(60, 0, 10, .9), 0 0 10px rgba(var(--neon-rgb), .35); }
+html[data-look] .crit-way:hover { color: var(--intense); text-decoration: none; text-shadow: 0 1px 0 rgba(60, 0, 10, .9), 0 0 14px rgba(var(--neon-rgb), .8); }
+html[data-look] .crit-way:focus-visible { background: rgba(var(--neon-rgb), .25); color: var(--intense); }
+
+/* ---------- the big 404: the new tube (rose core, crimson glow, a blue-violet halo) ---------- */
+html[data-look] .digits { color: rgba(var(--feed-rgb), .14); text-shadow: 0 0 2px rgba(var(--neon-rgb), .25), 0 0 30px rgba(var(--haze-rgb), .08); }
+html[data-look] .digits::after { color: var(--tube-core);
+  text-shadow: 0 0 2px #fff, 0 0 7px rgba(var(--neon-rgb), 1), 0 0 20px rgba(var(--neon-rgb), .85),
+    0 0 46px rgba(var(--neon-rgb), .5), 0 0 90px rgba(var(--haze-rgb), .45), -2px 0 18px rgba(var(--haze-rgb), .35); }
+html[data-look] .hiding { font: 400 clamp(40px, 4.6vw, 66px) / 1 var(--display); color: var(--intense); letter-spacing: .01em; filter: url(#haunt-worn); }
+/* The cursor after "It's hiding." is a cross: a Latin cross in crimson, a soft glow behind it, one drop of blood
+   running off its arm. An SVG image, drawn once (the old cursor's blink, 4 times then still, is kept). */
+html[data-look] .hiding::after { width: .44em; height: 1.02em; margin-left: .2em; vertical-align: -.16em; box-shadow: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 100'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ff5a76'/%3E%3Cstop offset='1' stop-color='%23a3122e'/%3E%3C/linearGradient%3E%3Cfilter id='b' x='-50%25' y='-50%25' width='200%25' height='200%25'%3E%3CfeGaussianBlur stdDeviation='3'/%3E%3C/filter%3E%3C/defs%3E%3Cg id='c'%3E%3Cpath d='M19 4h6l1 2v20h12l2 1v5l-2 1H26v58l1 3h-10l1-3V33H6l-2-1v-5l2-1h12V6z'/%3E%3Cpath d='M34 33c0 3 1 6 1 9a1.6 1.6 0 0 1-3.2 0c0-3 1-6 1-9z'/%3E%3C/g%3E%3Cuse href='%23c' fill='%23ff2a54' opacity='.75' filter='url(%23b)'/%3E%3Cuse href='%23c' fill='url(%23g)'/%3E%3C/svg%3E") center / contain no-repeat; }
+html[data-look] .lede { font: 400 clamp(17px, 1.3vw, 20px) / 1.5 var(--mono); color: var(--text); }
+html[data-look] .lede code, html[data-look] code { font-family: var(--fixed); color: var(--feed); }
+html[data-look] .redact { font: 400 16px var(--mono); border-radius: 2px; }
+
+/* buttons: deep crimson, soft glow; the ghost one is an outline */
+html[data-look] .cta { color: var(--on-accent); font: 400 15px var(--label); letter-spacing: .1em; border: 1px solid var(--accent); border-radius: var(--rad);
+  background: linear-gradient(rgba(255, 255, 255, .12), rgba(255, 255, 255, .12)) top / 100% 0 no-repeat, var(--accent-deep);
+  box-shadow: 0 0 24px rgba(var(--neon-rgb), .3), inset 0 1px 0 rgba(255, 255, 255, .12); }
+html[data-look] .cta:hover, html[data-look] .cta:focus-visible { color: #fff; box-shadow: 0 0 34px rgba(var(--neon-rgb), .6), inset 0 1px 0 rgba(255, 255, 255, .2); }
+html[data-look] .cta:active { transform: scale(.97); }
+html[data-look] .cta-ghost { color: var(--text); background: linear-gradient(rgba(var(--neon-rgb), .2), rgba(var(--neon-rgb), .2)) top / 100% 0 no-repeat, transparent;
+  border-color: var(--line8); box-shadow: none; }
+html[data-look] .cta-ghost:hover, html[data-look] .cta-ghost:focus-visible { color: var(--intense); border-color: var(--feed); }
+html[data-look] .link-serif { font: 400 17px var(--mono); color: var(--text); text-decoration-color: rgba(var(--accent-rgb), .55); }
+html[data-look] .link-serif:hover { color: var(--intense); text-decoration-color: var(--accent); }
+html[data-look] .link-serif:focus-visible { background: rgba(var(--neon-rgb), .22); color: var(--intense); }
+
+/* ---------- the game box: a window into the dark house ---------- */
+/* Laptop: the box used to sit in the middle of the tall right column, with ~270-450 px of empty dark above it.
+   Now it hangs from the top with a smaller gap (still room for the eyes up there), deliberately off the grid: its
+   top lines up with nothing on the left, and it sits a little to the right of its column. Translate only, so the
+   game's pointer mapping (getBoundingClientRect) stays exact. */
+@media (min-width: 861px) {
+  html[data-look] .feed { align-items: flex-start; padding-top: clamp(92px, 15vh, 160px); }
+  html[data-look] .stage-wrap { transform: translateX(clamp(8px, 1.1vw, 22px)); }
+}
+html[data-look] .stage-wrap { border: 1px solid rgba(var(--feed-rgb), .55); border-radius: calc(var(--rad) * 2 + 4px);
+  box-shadow: 0 0 1px rgba(255, 230, 236, .9), 0 0 8px rgba(var(--neon-rgb), .55), 0 0 34px rgba(var(--neon-rgb), .28),
+    0 0 110px rgba(var(--haze-rgb), .14), 0 40px 80px -30px rgba(0, 0, 0, .9); }
+html[data-look] .stage-top { border-radius: calc(var(--rad) * 2 + 2px); box-shadow: inset 0 0 22px rgba(var(--neon-rgb), .35), inset 0 0 100px rgba(0, 0, 0, .6); }
+html[data-look] .stage-top::before { border-color: rgba(var(--feed-rgb), .22); border-radius: calc(var(--rad) * 2 + 8px);
+  box-shadow: 0 0 3px rgba(var(--neon-rgb), .5), 0 0 14px rgba(var(--neon-rgb), .2), inset 0 0 3px rgba(var(--neon-rgb), .5), inset 0 0 14px rgba(var(--haze-rgb), .15); }
+html[data-look] .scan::before { opacity: .35; }
+html[data-look] .g-meter { background: rgba(10, 2, 4, .82); border: 1px solid rgba(var(--feed-rgb), .45); border-radius: var(--rad); --seg: var(--accent-deep); }
+html[data-look] .g-meter-label { font: 400 13px var(--label); letter-spacing: .08em; }
+html[data-look] .g-meter-word, html[data-look] .g-meter-time { font-family: var(--label); }
+html[data-look] .g-meter-bar i { border-radius: 2px; }
+html[data-look] .g-meter[data-level="cool"] { --seg: #c44a5e; }
+html[data-look] .g-meter[data-level="warm"] { --seg: #ff6f86; --glow: rgba(var(--neon-rgb), .6); }
+html[data-look] .g-meter[data-level="hot"] { --seg: #ffc2cd; --glow: rgba(var(--neon-rgb), .9); }
+html[data-look] .g-meter[data-level="burning"] { --seg: #ffffff; --glow: rgba(var(--neon-rgb), 1); }
+/* in hide mode the danger is the blue that's left in the red: it turns cold as the page gets close */
+html[data-look] .g-meter.danger { --seg: #5a4a8a; }
+html[data-look] .g-meter.danger[data-level="cool"] { --seg: #8b84d8; }
+html[data-look] .g-meter.danger[data-level="warm"] { --seg: #b0b4ff; --glow: rgba(var(--haze-rgb), .7); }
+html[data-look] .g-meter.danger[data-level="hot"], html[data-look] .g-meter.danger[data-level="burning"] { --seg: #ffffff; --glow: rgba(var(--haze-rgb), 1); background: rgba(20, 14, 60, .9); }
+html[data-look] .exit { color: var(--on-accent); background: var(--accent-deep); border: 1px solid var(--accent); border-radius: var(--rad); font: 400 14px var(--label);
+  box-shadow: 0 0 18px rgba(var(--neon-rgb), .5); }
+html[data-look] .exit:hover, html[data-look] .exit:focus-visible { background: var(--accent); color: #1a0306; }
+html[data-look] .g-room { font: 400 26px/1 var(--display); color: var(--tube-core); background: rgba(10, 2, 4, .6); border-radius: var(--rad);
+  text-shadow: 0 0 2px #fff, 0 0 10px rgba(var(--neon-rgb), 1), 0 0 26px rgba(var(--neon-rgb), .5); }
+html[data-look] .g-say { font: 400 16px/1.4 var(--mono); background: rgba(10, 2, 4, .9); border: 1px solid rgba(var(--feed-rgb), .4); border-radius: var(--rad); }
+html[data-look] .g-keys { font: 400 13px var(--mono); background: rgba(10, 2, 4, .66); border-radius: 3px; }
+html[data-look] .g-use { border-radius: 50%; color: var(--on-accent); font: 400 15px var(--label);
+  background: radial-gradient(circle at 50% 35%, var(--accent), var(--accent-deep)); border: 1px solid var(--feed);
+  box-shadow: 0 0 26px rgba(var(--neon-rgb), .6), inset 0 2px 0 rgba(255, 255, 255, .2); }
+html[data-look] .g-use:active { transform: scale(.94); box-shadow: 0 0 16px rgba(var(--neon-rgb), .5); }
+html[data-look] .g-use:disabled { box-shadow: none; }
+html[data-look] .g-spots { background: rgba(14, 3, 6, .97); border: 1px solid var(--line8); border-radius: var(--rad); }
+html[data-look] .g-spots button:hover, html[data-look] .g-spots button:focus-visible { background: rgba(var(--neon-rgb), .25); color: var(--intense); }
+html[data-look] .g-spots button:hover small, html[data-look] .g-spots button:focus-visible small { color: var(--feed); }
+html[data-look] .g-count-n { font-family: 'Tilt Neon', var(--display); color: var(--tube-core);
+  text-shadow: 0 0 8px rgba(var(--neon-rgb), 1), 0 0 30px rgba(var(--neon-rgb), .6), 0 0 70px rgba(var(--haze-rgb), .4); }
+html[data-look] .g-count-cap { font: 400 clamp(18px, 1.9vw, 26px) / 1.2 var(--mono); background: rgba(10, 2, 4, .7); border-radius: var(--rad); }
+html[data-look] .g-card { background: radial-gradient(ellipse at center, rgba(16, 3, 6, .74), rgba(10, 2, 4, .95)); }
+html[data-look] .g-card-label { font: 400 15px var(--label); letter-spacing: .14em; color: var(--feed); background: none; border-bottom: 1px solid rgba(var(--accent-rgb), .6); border-radius: 0; }
+html[data-look] .g-card-title { font: 400 clamp(32px, 3.6vw, 52px) / 1 var(--display); color: var(--intense); filter: url(#haunt-worn); }
+html[data-look] .g-big { background: rgba(var(--text-rgb), .04); border: 1px solid rgba(var(--feed-rgb), .4); border-radius: var(--rad);
+  box-shadow: 0 20px 40px -20px rgba(0, 0, 0, .9); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+html[data-look] .g-big b { font: 400 22px/1 var(--display); letter-spacing: .03em; }
+html[data-look] .g-big span { font: 400 15px/1.4 var(--mono); }
+html[data-look] .g-big.suggested { border-color: var(--accent); box-shadow: 0 0 24px rgba(var(--neon-rgb), .35); }
+html[data-look] .g-big:hover, html[data-look] .g-big:focus-visible { background: rgba(var(--neon-rgb), .22); color: var(--intense); border-color: var(--feed); }
+html[data-look] .g-big:hover b, html[data-look] .g-big:focus-visible b, html[data-look] .g-big:hover span, html[data-look] .g-big:focus-visible span { color: var(--intense); }
+
+/* the panel */
+html[data-look] .g-controls { border-top: 1px solid var(--line8); }
+html[data-look] .g-modes { border: 1px solid var(--line8); border-radius: var(--rad); overflow: hidden; }
+html[data-look] .g-mode { font: 400 16px var(--mono); }
+html[data-look] .g-mode[aria-pressed="true"] { color: var(--on-accent); background: var(--accent-deep); box-shadow: inset 0 0 14px rgba(var(--neon-rgb), .5); }
+html[data-look] .g-mode:hover:not([aria-pressed="true"]) { background: rgba(var(--neon-rgb), .14); }
+html[data-look] .g-hard { font: 400 15px/1.4 var(--mono); }
+html[data-look] .g-hard input { border: 1px solid var(--feed); border-radius: 3px; background: rgba(0, 0, 0, .3); }
+html[data-look] .g-hard input:checked { background: var(--accent); box-shadow: inset 0 0 0 3px var(--bg), 0 0 10px rgba(var(--neon-rgb), .7); }
+html[data-look] .g-cast-now { font: 400 16px var(--mono); color: var(--intense); }
+html[data-look] .g-cast-edit { font: 400 13px var(--label); letter-spacing: .08em; }
+html[data-look] .g-char { background: rgba(0, 0, 0, .25); border: 1px solid rgba(var(--feed-rgb), .2); border-radius: var(--rad); font: 400 12px/1.1 var(--mono); }
+html[data-look] .g-char[aria-pressed="true"] { background: rgba(var(--neon-rgb), .16); border-color: var(--accent); box-shadow: 0 0 16px rgba(var(--neon-rgb), .35); }
+html[data-look] .g-blurb { font: 400 15px/1.4 var(--mono); }
+html[data-look] .redirect { font: 400 15px/1.4 var(--mono); background: rgba(var(--neon-rgb), .1); border-left: 2px solid var(--accent); border-radius: 0 var(--rad) var(--rad) 0; }
+
+/* ---------- windows and dialogs: soft-edged, glowing, the page behind them blurs out ---------- */
+html[data-look] .dlg { color: var(--text); background: var(--bg-2); border: 1px solid rgba(var(--feed-rgb), .4); border-radius: calc(var(--rad) + 4px);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .6), 0 40px 90px rgba(0, 0, 0, .7), 0 0 70px rgba(var(--neon-rgb), .2), 0 0 140px rgba(var(--haze-rgb), .1); }
+html[data-look] .dlg::backdrop { background: rgba(12, 2, 5, .62); -webkit-backdrop-filter: blur(5px) saturate(1.2); backdrop-filter: blur(5px) saturate(1.2); }
+html[data-look] .speech { font: 400 22px / 1.4 var(--mono); color: var(--intense); }
+html[data-look] .speech.big { font: 400 40px / 1.05 var(--display); filter: url(#haunt-worn); }
+html[data-look] .dlg #found-time { font: 400 14px var(--label); letter-spacing: .08em; color: var(--feed); background: none; padding: 0; }
+html[data-look] .scratch { border-top: 1px solid var(--line8); }
+html[data-look] .fields label { font: 400 15px var(--mono); }
+html[data-look] .fields input { font: 400 17px var(--mono); background: rgba(0, 0, 0, .3); border: 1px solid var(--line8); border-radius: var(--rad); caret-shape: auto; caret-color: var(--accent); }
+html[data-look] .fields input:focus { border-color: var(--feed); box-shadow: 0 0 16px rgba(var(--neon-rgb), .3); }
+html[data-look] .tour-ring { border: 1.5px solid var(--feed); border-radius: var(--rad); box-shadow: 0 0 0 9999px rgba(10, 2, 4, .55), 0 0 22px rgba(var(--neon-rgb), .6); }
+html[data-look] .tour-pop { background: var(--bg-2); border: 1px solid rgba(var(--feed-rgb), .45); border-radius: calc(var(--rad) + 2px); box-shadow: 0 24px 60px rgba(0, 0, 0, .7), 0 0 40px rgba(var(--neon-rgb), .2); }
+html[data-look] .tour-arrow { background: var(--bg-2); border-color: rgba(var(--feed-rgb), .45); }
+html[data-look] .tour-label { font: 400 13px var(--label); letter-spacing: .1em; color: var(--feed); background: none; padding: 0; }
+html[data-look] .tour-title { font: 400 22px/1.1 var(--display); }
+html[data-look] .tour-text { font: 400 15px/1.45 var(--mono); }
+html[data-look] .tour-btn { font: 400 14px var(--mono); color: var(--on-accent); background: var(--accent-deep); border: 1px solid var(--accent); border-radius: var(--rad); }
+html[data-look] .tour-btn.ghost { color: var(--text); background: none; border-color: var(--line8); }
+html[data-look] .tour-btn:hover { background: var(--accent); color: #1a0306; }
+
+/* band and footer */
+html[data-look] .band { border-top: 1px solid var(--line8); border-bottom: 1px solid var(--line8); background: rgba(0, 0, 0, .2); }
+html[data-look] .band-inner span { font: 400 22px var(--display); letter-spacing: .03em; }
+html[data-look] .foot-note, html[data-look] .foot-links { font-family: var(--mono); }
+/* the response headers read like a real HTTP response: fixed-width */
+html[data-look] .headers { font-family: var(--fixed); font-size: 15px; }
+html[data-look] .foot-links a { text-decoration-color: var(--accent); }
+
+/* the opening and the portal carry the red */
+/* the opening's still layers (the canvas draws only what moves): the red glow the blood casts down the wall, which
+   comes in as the blood pours (1.3 s), and the dark closing in from the corners, over the skull */
+html[data-look] .intro { background: linear-gradient(rgba(150, 0, 22, .22), rgba(150, 0, 22, 0) 40%) var(--globe-bg); }
+html[data-look] .intro::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse 62% 62% at 50% 46%, rgba(4, 0, 1, 0) 48%, rgba(4, 0, 1, .62) 100%); }
+html[data-look] .portal-ov { background: var(--portal-bg); }
+html[data-look] .portal-ov canvas { filter: var(--portal-screen); }
+html[data-look] .portal-ov p { background: rgba(10, 2, 4, .6); border-radius: 3px; }
+html[data-look] .portal-skip { font: 400 14px var(--mono); color: rgba(255, 226, 230, .85); }
+
+/* ---------- the horror layer (haunt.js): all of it behind the content or click-through ---------- */
+.haunt-fx { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.haunt-top { z-index: 89; }
+/* the lamp: darkness that follows the cursor. A quarter-resolution canvas stretched over the screen (haunt.js),
+   redrawn only when the cursor moves. At most 36% dark, so text far from the cursor still keeps AA contrast. */
+.haunt-lamp { position: absolute; inset: 0; width: 100%; height: 100%; display: block; transition: opacity 1.2s; }
+/* fog banks drifting along the bottom */
+.haunt-fog { position: absolute; left: -20%; right: -20%; bottom: -8vh; height: 46vh; opacity: .55;
+  background: radial-gradient(ellipse 40% 50% at 30% 70%, rgba(var(--feed-rgb), .16), transparent 70%),
+              radial-gradient(ellipse 35% 45% at 75% 60%, rgba(var(--haze-rgb), .1), transparent 70%);
+  animation: haunt-drift 46s ease-in-out infinite alternate; will-change: transform; } /* no blur filter: it was re-applied every frame as the fog drifts, and the gradients are soft already */
+.haunt-fog.b { bottom: 18vh; height: 30vh; opacity: .35; animation-duration: 63s; animation-direction: alternate-reverse; }
+/* eyes in the dark margins: they open slowly, blink, follow the cursor, and shut when it comes near */
+.haunt-eye { position: absolute; display: flex; gap: 14px; opacity: 0; transition: opacity 2.4s ease; }
+.haunt-eye.open { opacity: var(--o, .75); animation: haunt-blink 7s infinite; animation-delay: var(--d, 0s); }
+.haunt-eye.shy { opacity: 0; transition-duration: .35s; }
+.haunt-eye i { position: relative; width: 22px; height: 9px; border-radius: 50%; overflow: hidden;
+  background: radial-gradient(ellipse at center, rgba(var(--feed-rgb), .95), rgba(var(--neon-rgb), .55) 60%, transparent 72%);
+  box-shadow: 0 0 14px rgba(var(--neon-rgb), .75), 0 0 34px rgba(var(--neon-rgb), .3); }
+/* only open pairs blink, and the pair blinks as one (a closed pair's animation still ticked on every frame) */
+.haunt-eye i::after { content: ''; position: absolute; left: 50%; top: 50%; width: 4px; height: 6px; margin: -3px 0 0 -2px; border-radius: 50%;
+  width: 5px; height: 8px; margin: -4px 0 0 -2.5px; background: #0d0204; transform: translate(var(--px, 0), var(--py, 0)); transition: transform .4s ease-out; }
+/* the 404 sputters now and then (haunt.js adds .sputter for 0.45 s): a jump and a red/blue split, never a flash */
+.digits.sputter { animation: haunt-sputter .45s steps(1, end); }
+.digits.sputter::after { text-shadow: -4px 0 0 rgba(var(--haze-rgb), .8), 4px 0 0 rgba(var(--neon-rgb), .8), 0 0 20px rgba(var(--neon-rgb), .8); }
+
+/* =====================================================================================================
+   A. Séance only: candlelight that breathes, and the parlour's lamp
+   ===================================================================================================== */
+html[data-look="seance"] .haunt-candle { position: absolute; left: -15vw; top: -25vh; width: 80vw; height: 80vh;
+  background: radial-gradient(circle closest-side, rgba(255, 140, 90, .2), rgba(255, 70, 90, .08) 45%, transparent 100%);
+  animation: haunt-candle 4.3s infinite; will-change: opacity; }
+html[data-look="seance"] .crit-title::before { content: '\2020\00a0'; color: var(--accent); }
+/* room under the sign for its reflection */
+html[data-look="seance"] .hiding { margin-top: .5em; }
+/* the plaque is a touch more opaque, so the rain behind it doesn't run through the words */
+html[data-look="seance"] .crit { background: rgba(34, 8, 12, .7); }
+
+/* =====================================================================================================
+   Rain on the glass and the wet ground under the sign
+   ===================================================================================================== */
+/* rain (haunt.js): each layer is the screen plus one tile up and to the left, and slides by exactly one tile (the
+   tile's width across, its height down), so the loop has no seam and the streaks fall along their own slant */
+.haunt-rain { position: absolute; inset: 0; overflow: hidden; }
+.haunt-rain-layer { position: absolute; right: 0; bottom: 0; background-repeat: repeat; will-change: transform; }
+.haunt-rain-layer.far { left: -90px; top: -320px; animation: haunt-fall-far .5s linear infinite; opacity: .85; }
+.haunt-rain-layer.near { left: -130px; top: -465px; animation: haunt-fall-near .45s linear infinite; }
+@keyframes haunt-fall-far { to { transform: translate(90px, 320px); } }
+@keyframes haunt-fall-near { to { transform: translate(130px, 465px); } }
+/* nothing haunts underneath the opening or the portal: they cover the page, and the layers would still be drawn */
+body:has(#intro:not(.out):not(.gone)) .haunt-fx, .portal-on .haunt-fx { display: none; }
+.haunt-ripples { position: absolute; inset: 0; }
+.haunt-ripple { position: absolute; width: 34px; height: 8px; margin: -4px 0 0 -17px; border-radius: 50%; border: 1px solid rgba(255, 205, 218, .5);
+  opacity: 0; animation: haunt-ripple 2s ease-out infinite; will-change: transform, opacity; }
+/* the rain holds still behind an open dialog (its blurred backdrop would re-blur moving rain every frame) and under the portal */
+body:has(dialog[open]) .haunt-rain-layer, body:has(dialog[open]) .haunt-ripple,
+.portal-on .haunt-rain-layer, .portal-on .haunt-ripple { animation-play-state: paused; }
+@keyframes haunt-ripple { 0% { transform: scale(.15); opacity: .8; } 100% { transform: scale(1.4); opacity: 0; } }
+/* the sign's reflection on the wet ground : its own flipped, faded layer that blinks with the
+   tube (opacity only). (-webkit-box-reflect repainted the whole reflection on every frame of the blink.) */
+html[data-look="seance"] .digits::before { content: attr(data-text); position: absolute; left: 0; top: 78%; pointer-events: none;
+  color: var(--tube-core); transform: translateY(.56em) scaleY(-.62); transform-origin: top; opacity: .2; filter: blur(1.5px);
+  text-shadow: 0 0 12px rgba(var(--neon-rgb), .9), 0 0 40px rgba(var(--neon-rgb), .5);
+  -webkit-mask-image: linear-gradient(to top, #000, transparent 75%); mask-image: linear-gradient(to top, #000, transparent 75%);
+  animation: haunt-puddle var(--blink-cycle) infinite; will-change: opacity; }
+@keyframes haunt-puddle {
+  0% { opacity: .06; animation-timing-function: cubic-bezier(.4, 0, .3, 1); }
+  62% { opacity: .2; animation-timing-function: steps(1, end); }
+  78% { opacity: 0; animation-timing-function: steps(1, end); }
+  100% { opacity: 0; }
+}
+/* no frosted glass over the rain: a blur over something that moves is redone every frame (measured: 70 fps and
+   over 1 GB of GPU memory with it). Plain translucent panels instead. */
+html[data-look="seance"] .nav { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(30, 7, 11, .92); }
+html[data-look="seance"] .g-big { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(30, 7, 11, .85); }
+
+/* ---------- keyframes ---------- */
+@keyframes haunt-drift { to { transform: translateX(-12%); } }
+@keyframes haunt-blink { 0%, 46%, 50%, 100% { transform: scaleY(1); } 48% { transform: scaleY(.08); } }
+@keyframes haunt-candle { 0%, 100% { opacity: 1; } 13% { opacity: .86; } 21% { opacity: .97; } 38% { opacity: .9; } 52% { opacity: 1; } 71% { opacity: .84; } 83% { opacity: .95; } }
+@keyframes haunt-sputter { 0% { transform: none; } 20% { transform: translate(-6px, 1px) skewX(3deg); } 45% { transform: translate(5px, -1px); } 70% { transform: translate(-2px, 0) skewX(-2deg); } 100% { transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .haunt-fog, .haunt-eye, .haunt-candle, .haunt-rain-layer, .haunt-ripple { animation: none !important; }
+  .haunt-rain, .haunt-ripples { display: none !important; }
+  html[data-look="seance"] .digits::before { animation: none; opacity: .2; }
+  .digits.sputter { animation: none; }
+}
+@media (pointer: coarse) { .haunt-lamp { display: none; } }
+@media (max-width: 640px) {
+  html[data-look] .crit { box-shadow: inset 0 0 0 4px var(--bg), inset 0 0 0 5px rgba(var(--feed-rgb), .18), 0 0 40px rgba(var(--neon-rgb), .12); }
+}

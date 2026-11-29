@@ -1,16 +1,18 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-look="seance">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Orix</title>
 <meta name="description" content="A small site with a very shy 404.">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#22080c">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preload" href="/assets/fonts/Web437_IBM_MDA.woff" as="font" type="font/woff" crossorigin>
 <link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/haunt-site.css">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=IM+Fell+English+SC&display=swap">
 <script>
-/* Arriving through the 404 page's portal? Cover the first paint in the vortex's navy, then arrive.js drains it away.
+/* Arriving through the 404 page's portal? Cover the first paint in the vortex's colour, then arrive.js drains it away.
    Again when Back restores this page from the browser's cache. */
 (function () { function arrive() { try { var r = document.documentElement, p = JSON.parse(sessionStorage.getItem('orix-portal')); if (p && Date.now() - p.start < 20000 && !matchMedia('(prefers-reduced-motion: reduce)').matches) { r.classList.add('arriving'); import('/assets/js/arrive.js').then(function (m) { m.run(); }).catch(function () { r.classList.remove('arriving'); }); setTimeout(function () { r.classList.remove('arriving'); }, 4000); } } catch (e) {} } arrive(); addEventListener('pageshow', function (e) { if (e.persisted) arrive(); }); })();
 </script>

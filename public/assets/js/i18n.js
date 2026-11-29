@@ -5,17 +5,17 @@ const PIECES = ['rack', 'cabinet', 'terminal', 'blinds', 'boxes', 'plant', 'cool
 const zip = (prefix, arr) => Object.fromEntries(PIECES.map((k, i) => [`${prefix}.${k}`, arr[i]]));
 
 const en = {
-  docTitle: '404: file not found. Ready or not',
+  docTitle: '404: ready or not',
   wayOut: 'Ways out', home: 'Home', back: 'Back', search: 'Search', giveup: 'I give up',
   searchPlaceholder: 'Search this site', results: 'Pages on this site',
   noResults: 'Nothing by that name. Try "pricing" or "blog".',
   soundOn: 'Sound on', soundOff: 'Sound off', language: 'Language',
   skipLink: 'Skip to the hiding spots',
   crumbNotFound: 'Not found',
-  label: 'HTTP 404 · File not found · Visit {n}',
-  title: '404. File not found. The page is hiding somewhere on the disk.',
+  label: 'HTTP 404 · Not found · Visit {n}',
+  title: '404. The page is hiding.',
   hiding: "It's hiding.",
-  explain: "Nothing lives at {path}. On this old machine every page is a file on one floppy disk, and this one sat in sector 404, which went bad. The page got out first. It's hiding in the rooms here, and it knows where you meant to go.",
+  explain: "Nothing lives at {path}. That's a 404: the address is empty. The page you wanted is here somewhere, though. It just doesn't want to be found.",
   countLabel: 'Counting to zero', peek1: 'No peeking.', peek2: 'I mean it.',
   ready: 'Ready or not.', readySub: 'Here you come.',
   swapCount: 'My turn to count. Go hide.', readySwapSub: 'Here I come.',
@@ -71,17 +71,17 @@ const en = {
 };
 
 const hi = {
-  docTitle: '404: फ़ाइल नहीं मिली। तैयार हो या नहीं',
+  docTitle: '404: तैयार हो या नहीं',
   wayOut: 'बाहर जाने के रास्ते', home: 'होम', back: 'वापस', search: 'खोजें', giveup: 'मैं हार मानता हूँ',
   searchPlaceholder: 'इस साइट में खोजें', results: 'इस साइट के पेज',
   noResults: 'उस नाम का कुछ नहीं मिला। "pricing" या "blog" आज़माएँ।',
   soundOn: 'आवाज़ चालू', soundOff: 'आवाज़ बंद', language: 'भाषा',
   skipLink: 'सीधे छुपने की जगहों पर जाएँ',
   crumbNotFound: 'नहीं मिला',
-  label: 'HTTP 404 · फ़ाइल नहीं मिली · विज़िट {n}',
-  title: '404. फ़ाइल नहीं मिली। पेज डिस्क पर कहीं छुपा है।',
+  label: 'HTTP 404 · नहीं मिला · विज़िट {n}',
+  title: '404. पेज छुपा हुआ है।',
   hiding: 'मैं छुपा हूँ।',
-  explain: '{path} पर कुछ नहीं रहता। इस पुरानी मशीन में हर पेज एक फ़्लॉपी डिस्क पर एक फ़ाइल है, और यह वाली सेक्टर 404 में थी, जो ख़राब हो गया। पेज पहले ही निकल गया। वो यहीं कमरों में छुपा है, और उसे पता है कि आप कहाँ जाना चाहते थे।',
+  explain: '{path} पर कुछ नहीं रहता। यही 404 है: पता खाली है। पर जो पेज आप ढूँढ रहे हैं, वो यहीं कहीं है। बस मिलना नहीं चाहता।',
   countLabel: 'शून्य तक गिनती', peek1: 'झाँकना मना है।', peek2: 'सच में।',
   ready: 'तैयार हो या नहीं।', readySub: 'ढूँढो मुझे।',
   swapCount: 'अब गिनने की मेरी बारी। जाकर छुपो।', readySwapSub: 'मैं आ रहा हूँ।',
@@ -137,17 +137,17 @@ const hi = {
 };
 
 const ja = {
-  docTitle: '404：ファイルが見つかりません。もういいかい',
+  docTitle: '404：もういいかい',
   wayOut: '出口', home: 'ホーム', back: 'もどる', search: '検索', giveup: '降参',
   searchPlaceholder: 'このサイトを検索', results: 'このサイトのページ',
   noResults: 'その名前のページはありません。「pricing」や「blog」で試してください。',
   soundOn: 'サウンド：オン', soundOff: 'サウンド：オフ', language: '言語',
   skipLink: '隠れ場所へスキップ',
   crumbNotFound: '見つかりません',
-  label: 'HTTP 404 · ファイルが見つかりません · {n}回目',
-  title: '404。ファイルが見つかりません。ページはディスクのどこかに隠れています。',
+  label: 'HTTP 404 · 見つかりません · {n}回目',
+  title: '404。ページは隠れています。',
   hiding: '隠れています。',
-  explain: '{path} には何もありません。この古いマシンでは、ページはすべて1枚のフロッピーディスクの中のファイルです。このページはセクター404にありましたが、そのセクターは壊れてしまいました。ページは先に逃げ出して、この部屋のどこかに隠れています。あなたが行きたかった場所も知っています。',
+  explain: '{path} には何もありません。これが404、つまり空っぽのアドレスです。でも探しているページはこの中のどこかにいます。見つかりたくないだけです。',
   countLabel: 'ゼロまで数えています', peek1: 'のぞかないで。', peek2: '本当に。',
   ready: 'もういいかい。', readySub: 'もういいよ。',
   swapCount: '次はわたしが数える番。隠れて。', readySwapSub: '探しにいくよ。',
@@ -211,7 +211,7 @@ const tourSteps = (arr) => Object.fromEntries(arr.flatMap(([title, text], i) => 
 Object.assign(en, {
   skipLink: 'Skip to the game',
   feedLabel: 'The rooms where the page is hiding',
-  footNote: 'Ready or Not is a hide-and-seek 404 on a floppy disk from 1986. Every broken address hides the page somewhere new.',
+  footNote: 'Ready or Not is a hide-and-seek 404. Every broken address hides the page somewhere new.',
   swapIntro: 'Your turn to hide. Stay out of my light for 45 seconds.',
   guide: 'Guide',
   modesLabel: 'Choose a game', modeSeek: 'You seek', modeHide: 'You hide',
@@ -263,7 +263,7 @@ Object.assign(en, {
 Object.assign(hi, {
   skipLink: 'सीधे खेल पर जाएँ',
   feedLabel: 'वो कमरे जहाँ पेज छुपा है',
-  footNote: 'Ready or Not 1986 की एक फ़्लॉपी डिस्क पर लुका-छिपी वाला 404 है। हर टूटा पता पेज को नई जगह छुपाता है।',
+  footNote: 'Ready or Not एक लुका-छिपी वाला 404 है। हर टूटा पता पेज को नई जगह छुपाता है।',
   swapIntro: 'अब छुपने की आपकी बारी। 45 सेकंड तक मेरी रोशनी से बचें।',
   guide: 'गाइड',
   modesLabel: 'खेल चुनें', modeSeek: 'आप ढूँढें', modeHide: 'आप छुपें',
@@ -325,7 +325,7 @@ Object.assign(hi, {
 Object.assign(ja, {
   skipLink: 'ゲームへスキップ',
   feedLabel: 'ページが隠れている部屋',
-  footNote: 'Ready or Not は1986年のフロッピーディスクの上のかくれんぼ404です。壊れたアドレスごとに、ページは新しい場所に隠れます。',
+  footNote: 'Ready or Not はかくれんぼの404です。壊れたアドレスごとに、ページは新しい場所に隠れます。',
   swapIntro: '今度はあなたが隠れる番。45秒間、わたしの明かりに入らないで。',
   guide: 'ガイド',
   modesLabel: 'ゲームを選ぶ', modeSeek: 'あなたが探す', modeHide: 'あなたが隠れる',
@@ -384,55 +384,11 @@ Object.assign(ja, {
     '壊れたリンクをクリックしたポインター。', '行方不明のページそのもの。']),
 });
 
-// ---------- the Old Computer world: the critical-error box and RECOVER (recover.js) ----------
-// DOS's own output (DIR lines, "Volume in drive A", file names) stays in English, as the machine printed it.
+// ---------- the error box: its title and the route guesser's "did you mean" ----------
 // Hindi and Japanese still need a native speaker's pass.
-Object.assign(en, {
-  crit: 'Not found reading drive A:',
-  'rec.title': 'What survived on the disk',
-  'rec.intro': 'This whole site lives on one floppy from 1986, one file per page. The page you asked for was in sector 404, and sector 404 is bad. Everything else reads fine: open a file, or inspect the bad sector.',
-  'rec.pathNotFound': 'Path not found: {dir}. Showing the working directory instead.',
-  'rec.surface': 'Disk surface', 'rec.mapKey': 'Each block is one track side. B is the bad one.', 'rec.mapSr': '80 track sides read, 1 bad: sector 404.',
-  'rec.inspect': 'Inspect sector 404', 'rec.close': 'Close (Esc)',
-  'rec.labelPage': '{file}, the {title} page', 'rec.labelReadme': '{file}, a note from the operator',
-  'rec.labelBad': '{file}, the page you asked for. Bad sector. Inspect it',
-  'rec.fine': '{size} bytes. This file reads fine.', 'rec.open': 'Open {file} ({route})', 'rec.home': 'Go home (A:\\)',
-  'rec.reading': 'Reading the first {n} bytes of sector 404.', 'rec.dumpSr': 'Hex dump of the sector. About a third of the bytes are unreadable.',
-  'rec.read': 'RECOVER read {got} of {total} characters of the name:', 'rec.closest': 'The closest file on this disk is {file}.',
-  'rec.none': 'No file on this disk looks like it.', 'rec.noneSub': 'The page is gone from the disk, but the rest reads fine. It may still be hiding in the rooms above.',
-  'rec.esc': 'Press Esc to go back to the directory.',
-  'rec.readme': 'ORIX disk, volume 1 of 1. Written {date}.\n\nThis disk is the Orix website, one file per page.\nINDEX.HTM is the front door.\n\nOne page never made it. Its name was\n  {missing}\nI was writing it to sector 404 when the drive\nmade that noise. The sector is bad now.\nThe page got out before it went, and it has\nbeen hiding in the rooms ever since. Find it\nand it will walk you where you meant to go.\n\nEverything else is fine. Start again from A:\\.\n\n- R., night operator, 5:16p',
-});
-Object.assign(hi, {
-  crit: 'ड्राइव A पढ़ते समय नहीं मिला:',
-  'rec.title': 'डिस्क पर क्या बचा',
-  'rec.intro': 'यह पूरी साइट 1986 की एक फ़्लॉपी पर है, हर पेज एक फ़ाइल। आपका पेज सेक्टर 404 में था, और सेक्टर 404 ख़राब है। बाकी सब ठीक पढ़ा जाता है: कोई फ़ाइल खोलें, या ख़राब सेक्टर देखें।',
-  'rec.pathNotFound': 'पाथ नहीं मिला: {dir}। उसकी जगह काम करने वाली डायरेक्टरी दिखा रहे हैं।',
-  'rec.surface': 'डिस्क की सतह', 'rec.mapKey': 'हर ब्लॉक एक ट्रैक की एक साइड है। B ख़राब वाला है।', 'rec.mapSr': '80 ट्रैक साइड पढ़ी गईं, 1 ख़राब: सेक्टर 404।',
-  'rec.inspect': 'सेक्टर 404 देखें', 'rec.close': 'बंद करें (Esc)',
-  'rec.labelPage': '{file}, {title} पेज', 'rec.labelReadme': '{file}, ऑपरेटर का नोट',
-  'rec.labelBad': '{file}, आपका माँगा हुआ पेज। ख़राब सेक्टर। इसे देखें',
-  'rec.fine': '{size} बाइट। यह फ़ाइल ठीक पढ़ी जाती है।', 'rec.open': '{file} खोलें ({route})', 'rec.home': 'होम जाएँ (A:\\)',
-  'rec.reading': 'सेक्टर 404 के पहले {n} बाइट पढ़ रहे हैं।', 'rec.dumpSr': 'सेक्टर का हेक्स डंप। लगभग एक तिहाई बाइट पढ़े नहीं जा सकते।',
-  'rec.read': 'RECOVER ने नाम के {total} में से {got} अक्षर पढ़े:', 'rec.closest': 'इस डिस्क पर सबसे क़रीबी फ़ाइल {file} है।',
-  'rec.none': 'इस डिस्क पर इससे मिलती कोई फ़ाइल नहीं है।', 'rec.noneSub': 'पेज डिस्क से चला गया, पर बाकी सब ठीक है। हो सकता है वो अब भी ऊपर के कमरों में छुपा हो।',
-  'rec.esc': 'डायरेक्टरी पर लौटने के लिए Esc दबाएँ।',
-});
-Object.assign(ja, {
-  crit: 'ドライブ A の読み取り中に見つかりません:',
-  'rec.title': 'ディスクに残ったもの',
-  'rec.intro': 'このサイトはまるごと1986年のフロッピー1枚に入っています。1ページが1ファイルです。あなたのページはセクター404にあり、セクター404は壊れています。ほかはすべて読めます。ファイルを開くか、壊れたセクターを調べてください。',
-  'rec.pathNotFound': 'パスが見つかりません: {dir}。代わりに作業ディレクトリを表示します。',
-  'rec.surface': 'ディスクの表面', 'rec.mapKey': '1ブロックが1トラックの片面です。B が壊れた場所です。', 'rec.mapSr': '80面を読み取り、1か所が不良: セクター404。',
-  'rec.inspect': 'セクター404を調べる', 'rec.close': '閉じる (Esc)',
-  'rec.labelPage': '{file}、{title}ページ', 'rec.labelReadme': '{file}、オペレーターのメモ',
-  'rec.labelBad': '{file}、あなたが探したページ。不良セクター。調べる',
-  'rec.fine': '{size} バイト。このファイルは正常に読めます。', 'rec.open': '{file} を開く ({route})', 'rec.home': 'ホームへ (A:\\)',
-  'rec.reading': 'セクター404の最初の {n} バイトを読んでいます。', 'rec.dumpSr': 'セクターの16進ダンプ。約3分の1のバイトが読めません。',
-  'rec.read': 'RECOVER は名前の {total} 文字中 {got} 文字を読みました:', 'rec.closest': 'このディスクでいちばん近いファイルは {file} です。',
-  'rec.none': 'このディスクに似たファイルはありません。', 'rec.noneSub': 'ページはディスクから消えましたが、ほかは無事です。上の部屋にまだ隠れているかもしれません。',
-  'rec.esc': 'Esc でディレクトリに戻ります。',
-});
+Object.assign(en, { crit: 'Page not found', critGuess: 'Did you mean {route}?' });
+Object.assign(hi, { crit: 'पेज नहीं मिला', critGuess: 'क्या आपका मतलब {route} था?' });
+Object.assign(ja, { crit: 'ページが見つかりません', critGuess: '{route} のことですか?' });
 
 const DICT = { en, hi, ja };
 const LOCALE = { en: 'en', hi: 'hi-IN-u-nu-deva', ja: 'ja-JP-u-nu-hanidec' };

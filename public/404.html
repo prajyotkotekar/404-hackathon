@@ -1,24 +1,29 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-look="seance">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>404: ready or not</title>
 <meta name="description" content="This page isn't missing. It's hiding. Find it and it will take you where you meant to go.">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#22080c">
 <meta name="robots" content="noindex">
 <meta name="guestbook-api" content="">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preload" href="/assets/fonts/Web437_IBM_MDA.woff" as="font" type="font/woff" crossorigin>
-<!-- The big 404 sign only: Tilt Neon (SIL OFL), just the glyphs 4 and 0. -->
+<!-- Fonts (Google Fonts, SIL OFL): the Séance type; Tilt Neon for the big sign (only 4 and 0); Nosifer for Home Back Search (only those letters). -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=IM+Fell+English+SC&family=Courier+Prime&display=swap">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tilt+Neon&text=404&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nosifer&text=HomeBackSearch&display=swap">
 <link rel="stylesheet" href="/assets/css/404.css">
+<link rel="stylesheet" href="/assets/css/haunt.css">
 <script>document.documentElement.classList.add('js')</script>
 <script type="module" src="/assets/js/main.js"></script>
+<script type="module">import { initHaunt } from '/assets/js/haunt.js'; initHaunt();</script>
 </head>
 <body class="h404">
+<!-- Worn lettering for the haunted looks (haunt.css: filter: url(#haunt-worn)). -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><filter id="haunt-worn" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".05 .07" numOctaves="3" seed="4" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -4.5 4" result="m"/><feComposite in="SourceGraphic" in2="m" operator="in" result="t"/><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="1" seed="2" result="g"/><feDisplacementMap in="t" in2="g" scale="1.8"/></filter></svg>
 <div class="cursor" id="cursor" aria-hidden="true"></div>
 <a class="skip-link" href="#game" data-i18n="skipLink">Skip to the game</a>
 
@@ -58,21 +63,23 @@
       <a href="/" data-i18n="home">Home</a><span aria-hidden="true">/</span><span data-i18n="crumbNotFound">Not found</span><span aria-hidden="true">/</span><code id="crumb-path"></code>
     </nav>
     <div class="crit">
-      <p class="crit-title" data-i18n="crit">Not found reading drive A:</p>
+      <p class="crit-title" data-i18n="crit">Page not found</p>
       <p id="label" class="label"></p>
       <h1 id="h1">
-        <span class="sr-only" data-i18n="title">404. File not found. The page is hiding somewhere on the disk.</span>
+        <span class="sr-only" data-i18n="title">404. The page is hiding.</span>
         <span class="digits" data-text="404" aria-hidden="true">404</span>
         <span class="hiding" aria-hidden="true" data-i18n="hiding">It's hiding.</span>
       </h1>
-      <p id="explain" class="lede">Nothing lives at this address. On this old machine every page is a file on one floppy disk, and this one sat in sector 404, which went bad.</p>
+      <p id="explain" class="lede">Nothing lives at this address. That's a 404: the address is empty. The page you wanted is here somewhere, though. It just doesn't want to be found.</p>
       <!-- The critical-error prompt's choices are the real ways out, right under the explanation (also on phones,
            where the main buttons sit below the game). Without JavaScript only Home shows; it works anyway. -->
       <p class="crit-ways">
-        <a class="crit-way" href="/" data-crit="home"><span aria-hidden="true">(</span>H<span aria-hidden="true">)</span>ome</a>
-        <button class="crit-way" type="button" id="crit-back" data-crit="back" hidden><span aria-hidden="true">(</span>B<span aria-hidden="true">)</span>ack</button>
-        <button class="crit-way" type="button" id="crit-search" data-crit="search" hidden><span aria-hidden="true">(</span>S<span aria-hidden="true">)</span>earch</button>
+        <a class="crit-way" href="/" data-crit="home">Home</a>
+        <button class="crit-way" type="button" id="crit-back" data-crit="back" hidden>Back</button>
+        <button class="crit-way" type="button" id="crit-search" data-crit="search" hidden>Search</button>
       </p>
+      <!-- The route guesser's best match, for anyone who never plays the game (main.js fills it in). -->
+      <p class="crit-guess-row"><a class="crit-guess" id="crit-guess" href="/" hidden></a></p>
     </div>
   </section>
 
@@ -151,40 +158,12 @@
 
   <noscript>
     <div class="nojs">
-      <p>The page is hiding, and hide and seek needs JavaScript. The files that survived are listed below. Here are the ways out:</p>
+      <p>The page is hiding, and hide and seek needs JavaScript. Here are the ways out:</p>
       <p><a href="/">Home</a> · <a href="/pricing">Pricing</a> · <a href="/blog">Blog</a> · <a href="/about">About</a> · <a href="/contact">Contact</a></p>
     </div>
   </noscript>
 </main>
 
-<!-- RECOVER: the files that survived, the operator's note, and the bad sector. Plain links without JavaScript;
-     recover.js turns each row into a button that opens the file in a window. -->
-<section class="recover" id="recover" aria-labelledby="rec-title">
-  <div class="rec-intro">
-    <span class="label" aria-hidden="true">RECOVER 1.04 <span class="led" id="led"></span></span>
-    <h2 id="rec-title" data-i18n="rec.title">What survived on the disk</h2>
-    <p id="rec-intro" data-i18n="rec.intro">This whole site lives on one floppy from 1986, one file per page. The page you asked for was in sector 404, and sector 404 is bad. Everything else reads fine: open a file, or inspect the bad sector.</p>
-  </div>
-  <div class="rec-dir">
-    <p class="cmd" aria-hidden="true">A:\&gt;DIR</p>
-    <p class="rec-path" id="rec-path" hidden></p>
-    <p class="vol">Volume in drive A is ORIX<br>Directory of A:\</p>
-    <ul class="rec-files" id="rec-files" aria-label="Files on the disk">
-      <li><a class="rec-file" href="/">INDEX    HTM</a></li>
-      <li><a class="rec-file" href="/about">ABOUT    HTM</a></li>
-      <li><a class="rec-file" href="/pricing">PRICING  HTM</a></li>
-      <li><a class="rec-file" href="/blog">BLOG     HTM</a></li>
-      <li><a class="rec-file" href="/contact">CONTACT  HTM</a></li>
-    </ul>
-    <p class="sum" id="rec-sum">       5 File(s)    404 bytes free</p>
-  </div>
-  <div class="rec-surface">
-    <h2 data-i18n="rec.surface">Disk surface</h2>
-    <div class="map" id="rec-map" aria-hidden="true"></div>
-    <p><span class="sr-only" data-i18n="rec.mapSr">80 track sides read, 1 bad: sector 404.</span><span aria-hidden="true" data-i18n="rec.mapKey">Each block is one track side. B is the bad one.</span></p>
-    <button class="cta" id="rec-inspect" type="button" hidden data-i18n="rec.inspect">Inspect sector 404</button>
-  </div>
-</section>
 
 <section class="band" aria-labelledby="band-label">
   <h2 id="band-label" class="label" data-i18n="bandLabel">Lost here recently</h2>
@@ -199,7 +178,6 @@
   <div class="foot-side">
     <p class="foot-note" data-i18n="footNote"></p>
     <p class="foot-links"><a href="/">Home</a><a href="/about">About</a><a href="/pricing">Pricing</a><a href="/blog">Blog</a><a href="/contact">Contact</a></p>
-    <p class="foot-credit">Type: IBM MDA from <a href="https://int10h.org/oldschool-pc-fonts/">The Ultimate Oldschool PC Font Pack</a> by VileR, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</p>
   </div>
 </footer>
 
@@ -251,13 +229,6 @@
   <form method="dialog" class="dlg-close"><button class="link-serif" data-i18n="close"></button></form>
 </dialog>
 
-<dialog id="dlg-win" class="dlg win-dlg" aria-labelledby="win-title">
-  <div class="win-bar">
-    <h2 id="win-title"></h2>
-    <button class="x" type="button" id="win-close" data-i18n="rec.close">Close (Esc)</button>
-  </div>
-  <div class="win-body" id="win-body"></div>
-</dialog>
 
 <dialog id="dlg-attic" class="dlg" aria-labelledby="attic-title">
   <h2 id="attic-title" class="speech big" data-i18n="atticTitle"></h2>
