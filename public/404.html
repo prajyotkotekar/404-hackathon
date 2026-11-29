@@ -76,3 +76,84 @@
     </div>
   </section>
 
+  <div class="play">
+    <div class="g-controls">
+      <div class="g-modes" role="group" aria-labelledby="modes-label">
+        <span class="sr-only" id="modes-label" data-i18n="modesLabel">Choose a game</span>
+        <button type="button" class="g-mode" data-mode="seek" data-i18n="modeSeek">You seek</button>
+        <button type="button" class="g-mode" data-mode="hide" data-i18n="modeHide">You hide</button>
+      </div>
+      <label class="g-hard"><input type="checkbox" id="sneaky"> <span data-i18n="hardMode"></span></label>
+      <details class="g-cast" id="cast">
+        <summary><span class="label" data-i18n="castLabel">Characters</span><span class="g-cast-now" id="cast-now"></span><span class="g-cast-edit" aria-hidden="true" data-i18n="castChange">Change</span></summary>
+        <fieldset class="g-pick"><legend class="label" data-i18n="castYou">You play as</legend><div class="g-chars" id="pick-you"></div></fieldset>
+        <fieldset class="g-pick"><legend class="label" data-i18n="castThem">The page plays as</legend><div class="g-chars" id="pick-them"></div></fieldset>
+        <p class="g-blurb" id="pick-blurb" aria-live="polite"></p>
+      </details>
+      <p id="offline" class="offline" hidden data-i18n="offline"></p>
+    </div>
+
+    <p class="hint-row"><span class="label" data-i18n="hintLabel">Hint</span>
+      <button id="redact" class="redact" type="button" aria-expanded="false"><span id="redact-text"></span></button>
+    </p>
+
+    <div class="ctas">
+      <a class="cta" href="/"><span data-i18n="home">Home</span> <span aria-hidden="true">↗</span></a>
+      <button class="cta cta-ghost" id="back" type="button" data-i18n="back">Back</button>
+      <button class="link-serif" id="search-link" type="button" data-i18n="search">Search</button>
+      <button id="again" class="link-serif" type="button" hidden data-i18n="playAgain">Play again</button>
+    </div>
+    <p class="diary" aria-hidden="true">log, 02:17. they almost found me behind the copier again. I held my breath. paper can do that. if you can read this, you selected the dark. hello.</p>
+  </div>
+
+  <section class="feed" aria-labelledby="feed-label">
+    <h2 id="feed-label" class="sr-only" data-i18n="feedLabel">The rooms where the page is hiding</h2>
+    <div id="stage-wrap" class="stage-wrap">
+      <canvas id="game" class="g-canvas" tabindex="0" data-i18n-label="gameLabel"></canvas>
+      <div id="stage-top" class="stage-top" aria-hidden="true"><div class="scan"></div></div>
+
+      <div class="g-hud">
+        <div class="g-meter" id="g-meter" data-level="none">
+          <div class="g-meter-row">
+            <span class="g-meter-label" id="meter-label" data-i18n="meterSeek">Proximity</span>
+            <span class="g-meter-word" id="heat" aria-live="polite"></span>
+            <span class="g-meter-time" id="timer" hidden></span>
+          </div>
+          <span class="g-meter-bar" id="meter" aria-hidden="true"></span>
+        </div>
+        <a id="exit" class="exit" href="/" aria-label="Exit to the home page" data-i18n-label="exitLabel"><span data-i18n="exit">EXIT</span><span aria-hidden="true">→</span></a>
+        <p class="g-room" id="g-room" aria-hidden="true"></p>
+        <p class="g-say" id="say" aria-live="polite"></p>
+        <p class="g-keys" aria-hidden="true" data-i18n="keysHud"></p>
+        <button class="g-use" id="g-use" type="button" disabled><span id="g-use-label"></span><small aria-hidden="true">E</small></button>
+        <nav class="g-spots" id="spots" aria-labelledby="spots-title" tabindex="-1">
+          <p class="g-spots-title" id="spots-title" data-i18n="spotsLabel"></p>
+          <ul id="spot-list"></ul>
+        </nav>
+      </div>
+
+      <div class="g-count" id="g-count" hidden>
+        <span class="g-count-n" id="g-count-n"></span>
+        <span class="g-count-cap" id="g-count-cap"></span>
+      </div>
+
+      <div class="g-card" id="g-start" hidden>
+        <p class="g-card-label" data-i18n="startLabel"></p>
+        <p class="g-card-title" data-i18n="startTitle"></p>
+        <div class="g-card-modes">
+          <button type="button" class="g-big" data-mode="seek"><b data-i18n="modeSeek"></b><span data-i18n="startSeekBody"></span></button>
+          <button type="button" class="g-big" data-mode="hide"><b data-i18n="modeHide"></b><span data-i18n="startHideBody"></span></button>
+        </div>
+        <p class="g-card-keys" id="start-keys"></p>
+      </div>
+    </div>
+  </section>
+
+  <noscript>
+    <div class="nojs">
+      <p>The page is hiding, and hide and seek needs JavaScript. The files that survived are listed below. Here are the ways out:</p>
+      <p><a href="/">Home</a> · <a href="/pricing">Pricing</a> · <a href="/blog">Blog</a> · <a href="/about">About</a> · <a href="/contact">Contact</a></p>
+    </div>
+  </noscript>
+</main>
+
