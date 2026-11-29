@@ -184,3 +184,141 @@ function resolve(c) {
   }
 }
 
+// Grid ray march (DDA). Returns how far a ray travels before it enters a wall tile.
+let hitFront = false;
+function cast(x0, y0, dx, dy, maxD) {
+  let tx = Math.floor(x0 / T), ty = Math.floor(y0 / T), stepY = false;
+  hitFront = false;
+  if (!isFloor(tx, ty)) return 0;
+  const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1;
+  const ddx = dx !== 0 ? Math.abs(T / dx) : Infinity, ddy = dy !== 0 ? Math.abs(T / dy) : Infinity;
+  let mx = dx !== 0 ? (dx > 0 ? (tx + 1) * T - x0 : x0 - tx * T) / Math.abs(dx) : Infinity;
+  let my = dy !== 0 ? (dy > 0 ? (ty + 1) * T - y0 : y0 - ty * T) / Math.abs(dy) : Infinity;
+  for (;;) {
+    let t;
+    if (mx < my) { t = mx; mx += ddx; tx += sx; stepY = false; } else { t = my; my += ddy; ty += sy; stepY = true; }
+    if (t >= maxD) return maxD;
+    if (!isFloor(tx, ty)) { hitFront = stepY && dy < 0 && isFloor(tx, ty + 1); return t; }
+  }
+}
+function los(ax, ay, bx, by) {
+  const d = Math.hypot(bx - ax, by - ay);
+  if (d < 1) return true;
+  return cast(ax, ay, (bx - ax) / d, (by - ay) / d, d) >= d - 0.5;
+}
+
+// The shape a light makes: rays out to its radius, stopped by walls. North walls are lit across their
+// whole face (that's the side you're looking at), other walls only along their edge.
+const RAYS = 220;
+function lightPoly(x, y, r) {
+  const pts = new Float32Array(RAYS * 2);
+  for (let i = 0; i < RAYS; i++) {
+    const a = (i / RAYS) * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a);
+    let d = cast(x, y, dx, dy, r);
+    if (d < r) d = Math.min(r, d + (hitFront ? T - 4 : 12));
+    pts[i * 2] = x + dx * d; pts[i * 2 + 1] = y + dy * d;
+  }
+  return pts;
+}
+
+// ---------- path finding on a 20-unit grid ----------
+const walk = new Uint8Array(NW * NH);
+for (let j = 0; j < NH; j++) for (let i = 0; i < NW; i++) walk[j * NW + i] = isFree(i * NAV + NAV / 2, j * NAV + NAV / 2, 15) ? 1 : 0;
+const cellAt = (x, y) => clamp(Math.floor(y / NAV), 0, NH - 1) * NW + clamp(Math.floor(x / NAV), 0, NW - 1);
+const cellPt = (c) => ({ x: (c % NW) * NAV + NAV / 2, y: Math.floor(c / NW) * NAV + NAV / 2 });
+
+function nearestWalk(x, y) {
+  const c0 = cellAt(x, y);
+  if (walk[c0]) return c0;
+  const ci = c0 % NW, cj = Math.floor(c0 / NW);
+  let best = -1, bd = Infinity;
+  for (let rad = 1; rad < 10 && best < 0; rad++) {
+    for (let j = cj - rad; j <= cj + rad; j++) for (let i = ci - rad; i <= ci + rad; i++) {
+      if (i < 0 || j < 0 || i >= NW || j >= NH || !walk[j * NW + i]) continue;
+      const p = cellPt(j * NW + i), d = Math.hypot(p.x - x, p.y - y);
+      if (d < bd) { bd = d; best = j * NW + i; }
+    }
+  }
+  return best;
+}
+
+const NB = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
+function neighbours(c, fn) {
+  const i = c % NW, j = Math.floor(c / NW);
+  for (const [di, dj, w] of NB) {
+    const ni = i + di, nj = j + dj;
+    if (ni < 0 || nj < 0 || ni >= NW || nj >= NH) continue;
+    const n = nj * NW + ni;
+    if (!walk[n]) continue;
+    if (di && dj && (!walk[j * NW + ni] || !walk[nj * NW + i])) continue; // no cutting corners
+    fn(n, w);
+  }
+}
+
+// Small binary heap keyed by f.
+function heap() {
+  const a = [];
+  return {
+    get size() { return a.length; },
+    push(v, f) {
+      a.push([f, v]); let i = a.length - 1;
+      while (i > 0) { const p = (i - 1) >> 1; if (a[p][0] <= a[i][0]) break; [a[p], a[i]] = [a[i], a[p]]; i = p; }
+    },
+    pop() {
+      const top = a[0], last = a.pop();
+      if (a.length) {
+        a[0] = last; let i = 0;
+        for (;;) {
+          const l = i * 2 + 1, r = l + 1; let m = i;
+          if (l < a.length && a[l][0] < a[m][0]) m = l;
+          if (r < a.length && a[r][0] < a[m][0]) m = r;
+          if (m === i) break;
+          [a[m], a[i]] = [a[i], a[m]]; i = m;
+        }
+      }
+      return top[1];
+    },
+  };
+}
+
+function astar(from, to) {
+  if (from < 0 || to < 0) return null;
+  const g = new Float32Array(NW * NH).fill(Infinity), came = new Int32Array(NW * NH).fill(-1), done = new Uint8Array(NW * NH);
+  const ti = to % NW, tj = Math.floor(to / NW);
+  const h = (c) => { const dx = Math.abs(c % NW - ti), dy = Math.abs(Math.floor(c / NW) - tj); return Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy); };
+  const open = heap();
+  g[from] = 0; open.push(from, h(from));
+  while (open.size) {
+    const c = open.pop();
+    if (c === to) break;
+    if (done[c]) continue;
+    done[c] = 1;
+    neighbours(c, (n, w) => {
+      const ng = g[c] + w;
+      if (ng < g[n]) { g[n] = ng; came[n] = c; open.push(n, ng + h(n)); }
+    });
+  }
+  if (from !== to && came[to] < 0) return null;
+  const cells = [to];
+  while (cells[cells.length - 1] !== from) cells.push(came[cells[cells.length - 1]]);
+  cells.reverse();
+  return smooth(cells.map(cellPt));
+}
+
+function clearLine(a, b) {
+  const d = dist(a, b), n = Math.ceil(d / 8);
+  for (let k = 1; k < n; k++) if (!walk[cellAt(a.x + ((b.x - a.x) * k) / n, a.y + ((b.y - a.y) * k) / n)]) return false;
+  return true;
+}
+function smooth(pts) {
+  if (pts.length < 3) return pts.slice(1).length ? pts.slice(1) : pts;
+  const out = [];
+  let anchor = pts[0], i = 1;
+  while (i < pts.length) {
+    let j = pts.length - 1;
+    while (j > i && !clearLine(anchor, pts[j])) j--;
+    out.push(pts[j]); anchor = pts[j]; i = j + 1;
+  }
+  return out;
+}
+
