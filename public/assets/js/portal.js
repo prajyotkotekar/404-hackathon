@@ -1155,3 +1155,102 @@ function drawVortex(ctx, t, W, H, ending, v = vortexAt(t, W, H)) {
   }
 }
 
+// ---------- frame ----------
+// Draws frame t into ctx. W and H are the canvas size in device pixels. ending: one of ENDINGS. From the burst on
+// the canvas is transparent wherever the veil has cleared, so put the destination page underneath it.
+export function render(ctx, tp, { style = 'hybrid', W, H, ending = 'spiral', figure = 'classic' }) {
+  const S = STYLES[style], t = tp - PRO; // internal time: the prologue is negative
+  BUILD = BUILDS[figure] || null;     // figure: one of FIGURES
+  BF = Math.floor(t * 12);
+  CHALK = style === 'hybrid';
+  const f = figureAt(t);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); // a clean context: no state may leak from the previous frame
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
+  ctx.clearRect(0, 0, W, H);
+  // During the hand-off, nothing the veil already hides is drawn: first the gate (the veil swallows it within
+  // ~0.3 s), then the whole scene once the veil reaches past every corner.
+  const v = t >= T_V0 ? vortexAt(t, W, H) : null;
+  let gateHidden = false, sceneHidden = false;
+  if (v && veilAlpha(t) >= 1) {
+    const E = veilEdge(v, rMax(W, H));
+    sceneHidden = E >= Math.max(Math.hypot(v.cx, v.cy), Math.hypot(W - v.cx, v.cy), Math.hypot(v.cx, H - v.cy), Math.hypot(W - v.cx, H - v.cy));
+    gateHidden = E >= v.gate;
+  }
+  if (t < T_VEILED && !sceneHidden) { ctx.fillStyle = S.bg; ctx.fillRect(0, 0, W, H); renderScene1(ctx, t, S, style, W, H, f, gateHidden, v ? veilAlpha(t) : 0); }
+  if (v) drawVortex(ctx, t, W, H, ending, v);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
+  const fadeIn = 1 - clamp(tp / 0.3);
+  if (fadeIn > 0) { ctx.globalAlpha = fadeIn; ctx.fillStyle = S.bg; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
+}
+
+// For tests: where the figure's lowest foot is at time t (world units; the road surface is at GROUND).
+export function probe(t) {
+  const f = figureAt(t - PRO);
+  if (!f) return null;
+  const J = joints(0, 0, f.pose);
+  const feet = J.legs.map((L) => [f.x + L[2][0] * f.scale, f.y + L[2][1] * f.scale]);
+  return { scene: f.scene, ground: GROUND, foot: Math.max(feet[0][1], feet[1][1]), feet, x: f.x };
+}
+
+// Device pixels per CSS pixel for a canvas of this CSS size: sharp on high-DPI screens, but never more than
+// about 2.4 million pixels, so a 4K or 3x screen doesn't triple the stroke cost of line art that can't use it.
+export function canvasScale(cssW, cssH, max = 2.4e6) {
+  const d = Math.min(2, window.devicePixelRatio || 1);
+  return Math.max(0.5, Math.min(d, Math.sqrt(max / Math.max(1, cssW * cssH))));
+}
+
+// Dynamic resolution, as games do it: start sharp, and if this machine can't keep up (too many frames taking well
+// over one refresh), draw fewer pixels: 2.4 then 1.7 then 1.2 million. Never steps back up, so it can't flicker
+// between sizes. Call tick(now) once per frame with the rAF time; pass .max to canvasScale.
+export function pacer(levels = [2.4e6, 1.7e6, 1.2e6]) {
+  let level = 0, last = 0, base = Infinity, n = 0, slow = 0, hold = 0;
+  return {
+    get max() { return levels[level]; },
+    get level() { return level; },
+    tick(now) {
+      if (last) {
+        const dt = now - last;
+        if (++n <= 12) base = Math.min(base, dt);  // the refresh interval: rAF never runs faster than the screen
+        else {
+          slow = slow * 0.92 + (dt > base * 1.6 ? 0.08 : 0);  // share of recent frames that missed a refresh
+          if (hold > 0) hold--;
+          else if (slow > 0.2 && level < levels.length - 1) { level++; hold = 45; slow = 0; }
+        }
+      }
+      last = now;
+    },
+  };
+}
+
+// Plays the whole thing on a canvas. Any key, click or tap skips. Resolves when done (or skipped).
+export function play(canvas, { style = 'hybrid', ending = 'spiral', figure = 'classic', speed = 1, onFrame } = {}) {
+  return new Promise((resolve) => {
+    const ctx = canvas.getContext('2d');
+    let raf = 0, t0 = 0, done = false;
+    const pace = pacer();
+    const size = () => {
+      const r = canvas.getBoundingClientRect(), d = canvasScale(r.width, r.height, pace.max);
+      const w = Math.round(r.width * d), h = Math.round(r.height * d);
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    };
+    const finish = () => {
+      if (done) return;
+      done = true;
+      cancelAnimationFrame(raf);
+      removeEventListener('keydown', finish); canvas.removeEventListener('pointerdown', finish);
+      resolve();
+    };
+    const frame = (now) => {
+      if (!t0) t0 = now;
+      const t = ((now - t0) / 1000) * speed;
+      pace.tick(now);
+      size();
+      render(ctx, Math.min(t, DURATION), { style, ending, figure, W: canvas.width, H: canvas.height });
+      onFrame?.(t);
+      if (t >= DURATION) finish(); else raf = requestAnimationFrame(frame);
+    };
+    addEventListener('keydown', finish);
+    canvas.addEventListener('pointerdown', finish);
+    raf = requestAnimationFrame(frame);
+  });
+}
