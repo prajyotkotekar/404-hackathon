@@ -857,3 +857,147 @@ export function drawPreview(canvas, id, pose = {}) {
   CHARACTERS[id].draw(m, c, { rm: !pose.moving, back: false, t: pose.t || 0 });
 }
 
+// ---------- the game ----------
+export function createGame(canvas, cb = {}, opts = {}) {
+  const emit = (name, data) => cb[name]?.(data);
+  const tr = (key, vars) => gameText(key, vars, opts.t);
+  const whereOf = (i) => tr('where.' + SPOTS[i].key);
+  const ctx = canvas.getContext('2d');
+  const mapC = document.createElement('canvas'), mctx = mapC.getContext('2d');
+  const fogC = document.createElement('canvas'), fctx = fogC.getContext('2d');
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  let RM = motion.matches;
+  motion.addEventListener?.('change', (e) => { RM = e.matches; });
+
+  let dpr = 1, BW = 1, BH = 1, scale = 1, ms = 0, viewW = 760;
+  let look = { you: 'ghost', them: 'bot' };
+  let candle = false, notes = ['lost:', '1 sock', '/pricng', 'hello?'];
+  const cam = { x: 960, y: 560 };
+  const mk = () => ({ x: 0, y: 0, r: 14, face: 1, moving: false, phase: 0, path: null, hidden: false, spot: -1, light: 0, pending: -1 });
+  const you = mk(), page = mk();
+  page.r = 13;
+  const g = {
+    mode: 'seek', phase: 'idle', sneaky: false, seed: 0, t: 0, count: 0, countT: 0, elapsed: 0, left: 0,
+    heat: 'none', field: null, room: null, reach: -1, act: '', idle: 0, idlePeeked: false, peekT: 0, nextPeek: 6,
+    movedOnce: false, newSpot: -1, bubbles: [], stepT: 0, lastLeft: -1, icon: '', iconT: 0,
+  };
+  const ai = { state: 'idle', goal: -1, wait: 0, checkSpot: -1, queue: [], lastSeen: null, lostT: 0, heardT: 0, memo: new Map(), repath: 0, turnT: 0 };
+  const keys = new Set();
+  const stick = { id: null, x0: 0, y0: 0, x: 0, y: 0, vx: 0, vy: 0, t0: 0, moved: false, touch: false, on: false };
+
+  // ----- sizing and the painted map -----
+  function resize() {
+    const r = canvas.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    BW = Math.round(r.width * dpr); BH = Math.round(r.height * dpr);
+    canvas.width = BW; canvas.height = BH;
+    fogC.width = Math.ceil(BW / 2); fogC.height = Math.ceil(BH / 2);
+    viewW = r.width >= r.height ? 640 : 440; // world units across the box: bigger players, like a close top-down camera
+    scale = BW / viewW;
+    const want = Math.min(scale, 4096 / WW);
+    if (Math.abs(want - ms) > 0.05) { ms = want; paintMap(); }
+    snapCam();
+  }
+  function paintMap() {
+    mapC.width = Math.ceil(WW * ms); mapC.height = Math.ceil(WH * ms);
+    const m = mctx;
+    m.setTransform(ms, 0, 0, ms, 0, 0);
+    m.fillStyle = C.void; m.fillRect(0, 0, WW, WH);
+    paintStars(m); paintFloors(m); paintWalls(m); paintBoard(m, notes);
+    const order = PROPS.slice().sort((a, b) => (a.draw === 'rug' || a.draw === 'hatch' ? -1 : 0) - (b.draw === 'rug' || b.draw === 'hatch' ? -1 : 0)
+      || ((a.r ? a.r[1] + a.r[3] : a.c[1] + a.c[2]) - (b.r ? b.r[1] + b.r[3] : b.c[1] + b.c[2])));
+    for (const p of order) PAINT[p.draw](m, p.r || p, p);
+  }
+  // While paused (the opening plays on top), repainting the map waits: it's a long task that would stall the globe.
+  let paused = false, mapDirty = false;
+  const paintMapSoon = () => { if (paused) mapDirty = true; else paintMap(); };
+  // Canvas text needs the pixel font loaded first; repaint once it is.
+  document.fonts?.load('16px VT323').then(() => { if (ms) paintMapSoon(); }).catch(() => {});
+
+  // ----- camera -----
+  const viewH = () => BH / scale;
+  function camTarget() {
+    const vw = viewW, vh = viewH();
+    return { x: clamp(you.x, vw / 2, WW - vw / 2), y: clamp(you.y - 10, Math.min(vh / 2, WH / 2), Math.max(WH - vh / 2, WH / 2)) };
+  }
+  function snapCam() { const c = camTarget(); cam.x = c.x; cam.y = c.y; }
+
+  // ----- helpers -----
+  const pathTo = (c, x, y) => astar(nearestWalk(c.x, c.y), nearestWalk(x, y));
+  function follow(c, speed, dt) {
+    if (!c.path || !c.path.length) { c.moving = false; return true; }
+    const p = c.path[0], dx = p.x - c.x, dy = p.y - c.y, d = Math.hypot(dx, dy), step = speed * dt;
+    if (Math.abs(dx) > 2) c.face = dx > 0 ? 1 : -1;
+    if (d <= step) { c.x = p.x; c.y = p.y; c.path.shift(); } else { c.x += (dx / d) * step; c.y += (dy / d) * step; }
+    c.moving = true; c.phase += dt * 14;
+    return !c.path.length;
+  }
+  function lights() {
+    const out = [];
+    if (you.light > 2) out.push({ x: you.x, y: you.y - 6, r: you.light, who: 'you' });
+    if (page.light > 2) out.push({ x: page.x, y: page.y - 6, r: page.light, who: 'page' });
+    return out;
+  }
+  const litBy = (L, x, y) => Math.hypot(x - L.x, y - L.y) < L.r * 0.96 && los(L.x, L.y, x, y);
+  const isLit = (x, y, ls) => ls.some((L) => litBy(L, x, y));
+  function say(text, loud) { emit('say', { text, loud: !!loud }); }
+  function bubble(s, text) { g.bubbles.push({ x: SPOTS[s].peek.x, y: SPOTS[s].peek.y - 26, text, t: 0 }); }
+  function icon(ch) { g.icon = ch; g.iconT = 1.4; }
+
+  // ----- reach and actions -----
+  function findReach() {
+    if (you.hidden) return you.spot;
+    let best = -1, bd = Infinity;
+    for (const s of SPOTS) {
+      const du = dist(you, s.use), d = shapeDist(s.prop, you.x, you.y);
+      const ok = s.exit ? du < 48 : d < 28 || du < 40;
+      if (ok && Math.min(d, du) < bd) { bd = Math.min(d, du); best = s.i; }
+    }
+    return best;
+  }
+  function actKind() {
+    if (you.hidden) return 'out';
+    if (g.reach < 0) return '';
+    if (SPOTS[g.reach].exit) return 'exit';
+    return g.mode === 'seek' ? 'look' : 'hide';
+  }
+  const playable = () => g.phase === 'play' || (g.phase === 'count' && g.mode === 'hide');
+
+  function act(i = g.reach) {
+    if (!playable()) return;
+    if (you.hidden) { comeOut(); return; }
+    if (i < 0) { say(tr('game.nothing')); return; }
+    const s = SPOTS[i];
+    if (s.exit) { emit('exit'); return; }
+    if (g.mode === 'seek') {
+      if (g.phase !== 'play') return;
+      if (page.hidden && page.spot === i) { found(); return; }
+      bubble(i, '…'); sound.thud();
+      say(tr('wrong.' + s.key), true);
+    } else {
+      you.hidden = true; you.spot = i; you.path = null; you.moving = false;
+      you.x = s.use.x; you.y = s.use.y;
+      sound.creak();
+      say(tr('game.hiding', { where: whereOf(i) }), true);
+    }
+  }
+  function comeOut() {
+    you.hidden = false; you.spot = -1;
+    say(tr('game.out'));
+  }
+  function goToSpot(i, andAct = true) {
+    if (!playable() || you.hidden) return;
+    const s = SPOTS[i];
+    you.path = pathTo(you, s.use.x, s.use.y);
+    you.pending = andAct ? i : -1;
+    if (!you.path || !you.path.length) { you.path = null; you.pending = -1; if (andAct) act(i); }
+  }
+  function walkTo(x, y) {
+    if (!playable()) return;
+    if (you.hidden) { comeOut(); return; }
+    const s = SPOTS.find((sp) => shapeHas(sp.prop, x, y, 10) || Math.hypot(sp.use.x - x, sp.use.y - y) < 16);
+    if (s) { goToSpot(s.i, true); return; }
+    you.path = pathTo(you, x, y); you.pending = -1;
+  }
+
