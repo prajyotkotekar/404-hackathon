@@ -612,3 +612,73 @@ function paintBoard(m, notes) {
 const CURSOR = [[0, 0], [0, 30], [8, 23], [13, 34], [19, 31], [14, 21], [24, 21]];
 const PAGE = [[0, 0], [20, 0], [28, 8], [28, 36], [0, 36]];
 
+function legs(m, x, y, phase, moving, rm) {
+  const s = moving && !rm ? Math.sin(phase) * 3.5 : 0;
+  m.fillStyle = '#1b2b44'; m.strokeStyle = C.ink; m.lineWidth = 2;
+  rr(m, x - 9, y - 11 + s, 8, 10, 3); m.fill(); m.stroke();
+  rr(m, x + 2, y - 11 - s, 8, 10, 3); m.fill(); m.stroke();
+}
+function poly(m, pts, ox, oy, flip, w) {
+  m.beginPath();
+  pts.forEach(([px, py], k) => { const X = ox + (flip ? w - px : px); k ? m.lineTo(X, oy + py) : m.moveTo(X, oy + py); });
+  m.closePath();
+}
+function drawYou(m, c, rm, back) {
+  const bob = c.moving && !rm ? Math.abs(Math.sin(c.phase)) * 2.5 : 0;
+  m.fillStyle = 'rgba(0, 0, 0, .35)'; m.beginPath(); m.ellipse(c.x, c.y, 15, 5, 0, 0, 7); m.fill();
+  legs(m, c.x, c.y, c.phase, c.moving, rm);
+  const ox = c.x - 12, oy = c.y - 43 - bob, flip = c.face > 0;
+  m.lineJoin = 'round';
+  poly(m, CURSOR, ox, oy, flip, 24); m.fillStyle = '#f6faff'; m.fill(); m.lineWidth = 3.5; m.strokeStyle = C.ink; m.stroke();
+  poly(m, [[3, 6], [3, 24], [8, 19]], ox, oy, flip, 24); m.fillStyle = 'rgba(124, 196, 255, .55)'; m.fill();
+  if (back) { m.lineJoin = 'miter'; return; }
+  const ex = (px) => ox + (flip ? 24 - px : px);
+  for (const [px, py] of [[6, 14], [11.5, 16]]) {
+    m.beginPath(); m.ellipse(ex(px), oy + py, 2, 3.2, 0, 0, 7); m.fillStyle = C.ink; m.fill();
+    m.beginPath(); m.arc(ex(px) + (flip ? 0.6 : -0.6), oy + py - 1.2, 0.8, 0, 7); m.fillStyle = '#fff'; m.fill();
+  }
+  m.lineJoin = 'miter';
+}
+function drawPage(m, c, rm, back) {
+  const bob = c.moving && !rm ? Math.abs(Math.sin(c.phase)) * 2.5 : 0;
+  m.fillStyle = 'rgba(0, 0, 0, .35)'; m.beginPath(); m.ellipse(c.x, c.y, 16, 5, 0, 0, 7); m.fill();
+  legs(m, c.x, c.y, c.phase, c.moving, rm);
+  const ox = c.x - 14, oy = c.y - 45 - bob, flip = c.face < 0;
+  m.lineJoin = 'round';
+  poly(m, PAGE, ox, oy, flip, 28); m.fillStyle = back ? '#d9e4f2' : C.paper; m.fill(); m.lineWidth = 3.5; m.strokeStyle = C.ink; m.stroke();
+  poly(m, [[20, 0], [20, 8], [28, 8]], ox, oy, flip, 28); m.fillStyle = '#bcd3ec'; m.fill(); m.lineWidth = 2; m.stroke();
+  if (!back) {
+    const look = c.face * 1.5;
+    for (const px of [9, 18]) { m.beginPath(); m.ellipse(ox + px + look, oy + 14, 2, 3.2, 0, 0, 7); m.fillStyle = C.ink; m.fill(); }
+    m.fillStyle = C.iceDeep; m.font = '13px "IBM MDA", monospace'; m.textAlign = 'center'; m.textBaseline = 'middle';
+    m.fillText('404', ox + 14, oy + 27);
+  } else {
+    m.fillStyle = 'rgba(11, 22, 38, .25)'; for (let k = 0; k < 3; k++) m.fillRect(ox + 6, oy + 12 + k * 6, 16, 2);
+  }
+  m.lineJoin = 'miter';
+}
+function tag(m, x, y, text, color) {
+  m.font = '15px "IBM MDA", monospace'; m.textAlign = 'center'; m.textBaseline = 'alphabetic';
+  m.lineWidth = 3.5; m.strokeStyle = 'rgba(3, 8, 18, .9)'; m.strokeText(text, x, y);
+  m.fillStyle = color; m.fillText(text, x, y);
+}
+function glowEyes(m, x, y, color, blink) {
+  m.save(); m.shadowColor = color; m.shadowBlur = 14; m.fillStyle = color;
+  const h = blink ? 0.6 : 3.4;
+  for (const dx of [-5, 5]) { m.beginPath(); m.ellipse(x + dx, y, 2.4, h, 0, 0, 7); m.fill(); }
+  m.restore();
+}
+
+// ---------- the cast: pick any of these for either player ----------
+// Every draw(m, c, o) puts the character's feet at (c.x, c.y), about 45 units tall.
+// o = { rm: reduced motion, back: seen from behind (counting, no face), t: seconds }.
+function shade(m, x, y, w = 15) { m.fillStyle = 'rgba(0, 0, 0, .35)'; m.beginPath(); m.ellipse(x, y, w, 5, 0, 0, 7); m.fill(); }
+function ovalEyes(m, x, y, gap, look, color = C.ink, h = 3.2) {
+  for (const dx of [-gap, gap]) {
+    m.beginPath(); m.ellipse(x + dx + look, y, 2.1, h, 0, 0, 7); m.fillStyle = color; m.fill();
+    m.beginPath(); m.arc(x + dx + look - 0.6, y - 1.2, 0.8, 0, 7); m.fillStyle = '#fff'; m.fill();
+  }
+}
+const bobOf = (c, o, k = 2.5) => (c.moving && !o.rm ? Math.abs(Math.sin(c.phase)) * k : 0);
+const hoverOf = (c, o) => (o.rm ? 0 : Math.sin(o.t * 3 + c.x * 0.013) * 2.5);
+
