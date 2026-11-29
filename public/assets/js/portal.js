@@ -563,3 +563,79 @@ function archLine(w, h, lift, jag, seed, n0 = 22) {
   for (let i = 5; i >= 0; i--) push(r, lift + ((h - r) * i) / 6, 40 + i);
   return pts;
 }
+const FRAME_OUT = archLine(PW, PHT + ASPH, -ASPH, 9, 70), FRAME_IN = archLine(OPEN_W, OPEN_H, 6, 4, 72); // pillars go down to the plain
+const ARCH_IN = archLine(OPEN_W, OPEN_H, 6, 0, 0); // smooth opening, for the clip and the rim
+// Is the world point [PX, y, z] inside the opening (ARCH_IN: straight sides up to the spring of the arch, then a
+// half-ellipse 0.95 as tall as it is wide)? Pulled in by the arms' half width, so they end just inside the rim.
+const SPRING = 6 + OPEN_H - OPEN_W / 2;
+function inOpening([, y, z]) {
+  const r = OPEN_W / 2 - 3;
+  if (Math.abs(z) > r || y < 9) return false;
+  if (y <= SPRING) return true;
+  const dy = (y - SPRING) / (0.95 * r), dz = z / r;
+  return dy * dy + dz * dz < 1;
+}
+// cracks across the stone (inner edge to outer edge), and in the road at its feet
+const FRAME_CRACKS = Array.from({ length: 9 }, (_, i) => {
+  const k = Math.round(3 + (i / 8) * (FRAME_IN.length - 7)), a = FRAME_IN[k], b = FRAME_OUT[Math.min(FRAME_OUT.length - 1, Math.round((k / FRAME_IN.length) * FRAME_OUT.length))];
+  return [a, ...[0.35, 0.7].map((u, j) => [PX, lerp(a[1], b[1], u) + n(i * 3 + j, 74) * 10, lerp(a[2], b[2], u) + n(i * 3 + j, 75) * 10]), b];
+});
+const ROAD_CRACKS = Array.from({ length: 9 }, (_, i) => {
+  const z0 = -OPEN_W / 2 + 10 + (i / 8) * (OPEN_W - 20), pts = [[PX - 2, 0.7, z0]];
+  let x = PX - 2, z = z0;
+  for (let k = 0; k < 4; k++) { x -= 22 + r01(i * 7 + k, 76) * 30; z += n(i * 7 + k, 77) * 26; pts.push([x, 0.7, z]); }
+  return pts;
+});
+// jagged stone teeth jutting from the crown of the arch
+const SHARDS = Array.from({ length: 9 }, (_, i) => {
+  const a = Math.PI * (0.12 + (i / 8) * 0.76), r = PW / 2 + 2, cy = PHT - PW / 2, len = 34 + r01(i, 78) * 50, half = 0.07 + r01(i, 79) * 0.05;
+  const pt = (ang, rr) => [PX, cy + Math.sin(ang) * rr * 0.95, Math.cos(ang) * rr];
+  return [pt(a - half, r - 6), pt(a + n(i, 83) * 0.08, r + len), pt(a + half, r - 6)];
+});
+const STONE = { sketch: '#f6f3ea', neon: '#050b17', hybrid: '#0a0e16' };
+const VOID = { sketch: ['#050505', '#1a1a1a'], neon: ['#000000', '#03102a'], hybrid: ['#000000', '#07101e'] };
+// a heartbeat: two quick beats, then a pause
+function beat(ts) { const m = frac(ts / 1.15) * 1.15; return Math.exp(-m / 0.09) + 0.65 * (m > 0.24 ? Math.exp(-(m - 0.24) / 0.09) : 0); }
+const scaleAbout = (k) => ([x, y, z]) => [x, PH + (y - PH) * k, z * k];
+
+function drawPortal(ctx, c, ts, S, style, k, surge, hand = 0) {
+  if (k <= 0.001 || camPt(c, PX, PH, 0)[2] < NEAR) return;
+  const sc = scaleAbout(k), pu = ppu(c, [PX, PH, 0]) * k, amp = S.boil, dark = style !== 'sketch';
+  // Line weight stays drawn-looking when the camera flies in (like anime line art), and huge strokes would cost a lot
+  const lw = Math.min(pu, 2.2 * c.cx / 640);
+  // hand: 0..1, how far the vortex has taken over. Its swirl replaces the gate's arms, and once the camera is close
+  // the frame (rushing past by then) drops its glow and chalk passes: up close every stroke spans the whole screen,
+  // and the extra passes were what made the fly-through stutter.
+  const near = hand >= 1 && pu > 2 * c.cx / 640, GF = near ? null : S.glowFx, chalk0 = CHALK;
+  // Once the gate is big on screen (the run-up and the dive), its long glowing lines get one glow pass instead of
+  // two: those passes are strokes 2.4x and 5x the line's width, and up close they were the gate's main cost.
+  const big = pu > 1.1 * c.cx / 640;
+  // ...and its small marks (cracks, shards, debris) glow only from afar, and the chalk's second pass is dropped: up
+  // close each of them is a wide stroke, and there are dozens.
+  const GS = big ? null : GF;
+  if (big) CHALK = false;
+  if (near) CHALK = false;
+  const pulse = beat(ts), hot = Math.min(1, 0.55 + 0.45 * pulse + surge);
+  const rimRGB = S.glowFx || '124,196,255', col = S.glowFx ? S.accent : S.ink;
+  const L = (pts) => lines(c, pts.map(sc)), Pg = (pts) => poly(c, pts.map(sc)), Pt = (p) => P3(c, sc(p));
+  if (dark) { // a cold halo bleeding round the gate
+    const [hx, hy] = Pt([PX, PH + 40, 0]) || [0, 0], hg = ctx.createRadialGradient(hx, hy, 120 * pu, hx, hy, 460 * pu);
+    hg.addColorStop(0, `rgba(${rimRGB},${0.1 * hot})`); hg.addColorStop(1, `rgba(${rimRGB},0)`);
+    ctx.fillStyle = hg; ctx.fillRect(hx - 470 * pu, hy - 470 * pu, 940 * pu, 940 * pu);
+  }
+  // cold light spilled on the road in front of it
+  if (dark) {
+    const spill = poly(c, ring(PX - 150, 0, 260, OPEN_W * 0.75, 24).map(([x, z]) => [Math.min(x, PX), 0.4, z]).map(sc));
+    const [gx, gy] = Pt([PX - 60, 0, 0]) || [0, 0];
+    const g = ctx.createRadialGradient(gx, gy, 0, gx, gy, 330 * pu);
+    g.addColorStop(0, `rgba(${rimRGB},${0.16 * hot})`); g.addColorStop(1, `rgba(${rimRGB},0)`);
+    fillPoly(ctx, spill, g);
+  }
+  for (const [i, cr] of ROAD_CRACKS.entries()) for (const run of L(cr)) ink(ctx, run, { id: 7800 + i * 20, w: 1.8 * lw, color: dark ? S.accent : S.ink, amp: amp * 0.5, alpha: dark ? 0.35 + 0.5 * pulse : 0.7, glow: GS, lite: true });
+  // the void
+  const inner = Pg(ARCH_IN), [vx, vy] = Pt([PX, PH, 0]);
+  const vg = ctx.createRadialGradient(vx, vy, 0, vx, vy, 260 * pu);
+  vg.addColorStop(0, VOID[style][0]); vg.addColorStop(0.6, VOID[style][0]); vg.addColorStop(1, VOID[style][1]);
+  fillPoly(ctx, inner, vg);
+  const armCol = dark ? S.accent : '#f6f3ea';
+  if (hand < 1) {
