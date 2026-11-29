@@ -1248,3 +1248,111 @@ export function createGame(canvas, cb = {}, opts = {}) {
     you.light += (lightFor(you) - you.light) * k;
     page.light += (lightFor(page) - page.light) * k;
 
+    // camera
+    const ct = camTarget(), ck = RM ? 1 : 1 - Math.exp(-dt * 7);
+    cam.x += (ct.x - cam.x) * ck; cam.y += (ct.y - cam.y) * ck;
+
+    // HUD bits, only when they change
+    const room = areaAt(you.x, you.y);
+    if (room && room !== g.room) { g.room = room; emit('room', { id: room, name: tr('room.' + room) }); }
+    g.reach = playable() ? findReach() : -1;
+    const a = actKind();
+    if (a !== g.act) { g.act = a; emit('act', { kind: a, spot: g.reach >= 0 ? SPOTS[g.reach] : null }); }
+    for (const b of g.bubbles) b.t += dt;
+    g.bubbles = g.bubbles.filter((b) => b.t < 1.1);
+    if (g.iconT > 0) g.iconT -= dt;
+  }
+
+  // ----- drawing -----
+  function render() {
+    const vw = viewW, vh = viewH();
+    const ox = cam.x - vw / 2, oy = cam.y - vh / 2;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = C.void; ctx.fillRect(0, 0, BW, BH);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(mapC, ox * ms, oy * ms, vw * ms, vh * ms, 0, 0, BW, BH);
+    ctx.setTransform(scale, 0, 0, scale, -ox * scale, -oy * scale);
+
+    const ls = lights();
+    const polys = ls.map((L) => lightPoly(L.x, L.y, L.r));
+
+    // what you can reach glows, like a usable object should
+    if (g.reach >= 0 && playable() && !you.hidden) outline(SPOTS[g.reach].prop);
+    // visit-1 tell: a paper corner sticking out of the hiding spot
+    if (g.mode === 'seek' && !g.sneaky && page.hidden && g.phase !== 'idle') {
+      const s = SPOTS[page.spot];
+      if (isLit(s.peek.x, s.peek.y, ls)) corner(s.peek.x + 10, s.peek.y + 4);
+    }
+    // players, only where a light reaches them
+    const showPage = g.phase !== 'idle' && !page.hidden && isLit(page.x, page.y - 10, ls);
+    const showYou = !you.hidden;
+    const actors = [];
+    if (showYou) actors.push([you, () => CHARACTERS[look.you].draw(ctx, you, { rm: RM, back: false, t: g.t })]);
+    if (showPage) actors.push([page, () => CHARACTERS[look.them].draw(ctx, page, { rm: RM, back: g.mode === 'hide' && g.phase === 'count', t: g.t })]);
+    actors.sort((a, b) => a[0].y - b[0].y).forEach(([, fn]) => fn());
+
+    // fog: dark everywhere, lights cut out of it
+    fctx.setTransform(1, 0, 0, 1, 0, 0);
+    fctx.globalCompositeOperation = 'source-over';
+    fctx.clearRect(0, 0, fogC.width, fogC.height);
+    fctx.fillStyle = candle ? 'rgba(0, 0, 0, .95)' : FOG; fctx.fillRect(0, 0, fogC.width, fogC.height);
+    const fs = scale / 2;
+    fctx.setTransform(fs, 0, 0, fs, -ox * fs, -oy * fs);
+    fctx.globalCompositeOperation = 'destination-out';
+    ls.forEach((L, i) => {
+      const grad = fctx.createRadialGradient(L.x, L.y, 0, L.x, L.y, L.r);
+      grad.addColorStop(0, 'rgba(0,0,0,1)'); grad.addColorStop(0.62, 'rgba(0,0,0,1)'); grad.addColorStop(1, 'rgba(0,0,0,0)');
+      fctx.fillStyle = grad; fillPoly(fctx, polys[i]);
+    });
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(fogC, 0, 0, BW, BH);
+
+    // coloured light on top
+    ctx.setTransform(scale, 0, 0, scale, -ox * scale, -oy * scale);
+    ctx.globalCompositeOperation = 'lighter';
+    ls.forEach((L, i) => {
+      const grad = ctx.createRadialGradient(L.x, L.y, 0, L.x, L.y, L.r);
+      const rgb = candle ? '255, 170, 80' : L.who === 'you' ? '70, 170, 255' : '200, 225, 255';
+      grad.addColorStop(0, `rgba(${rgb}, .16)`); grad.addColorStop(1, `rgba(${rgb}, 0)`);
+      ctx.fillStyle = grad; fillPoly(ctx, polys[i]);
+    });
+    ctx.globalCompositeOperation = 'source-over';
+
+    // things that glow in the dark
+    exitSign();
+    if (g.mode === 'seek' && page.hidden && g.peekT > 0 && g.phase === 'play') {
+      const s = SPOTS[page.spot];
+      if (dist(you, s.peek) < 640 && los(you.x, you.y - 6, s.peek.x, s.peek.y)) glowEyes(ctx, s.peek.x, s.peek.y, C.ice, !RM && g.peekT < 0.25);
+    }
+    if (you.hidden) glowEyes(ctx, SPOTS[you.spot].peek.x, SPOTS[you.spot].peek.y, '#ffffff', false);
+    for (const b of g.bubbles) speech(b.x, b.y - (RM ? 0 : b.t * 8), b.text, 1 - Math.max(0, b.t - 0.7) / 0.4);
+    if (showYou) tag(ctx, you.x, you.y - 52, 'you', C.ice);
+    else tag(ctx, SPOTS[you.spot].peek.x, SPOTS[you.spot].peek.y - 14, 'you', 'rgba(124, 196, 255, .7)');
+    if (showPage) {
+      tag(ctx, page.x, page.y - 54, '404', '#f2f2f2');
+      if (g.iconT > 0 && g.mode === 'hide') tag(ctx, page.x + 18, page.y - 66, g.icon, g.icon === '!' ? '#ff8b8b' : '#ffd166');
+    }
+    // seek-mode count: your eyes are shut
+    if (g.phase === 'count' && g.mode === 'seek') {
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = 'rgba(0, 0, 0, .94)'; ctx.fillRect(0, 0, BW, BH);
+    }
+    // touch joystick
+    if (stick.on && stick.touch && stick.moved) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      const R = 46 * dpr;
+      circle(ctx, stick.x0, stick.y0, R, 'rgba(124, 196, 255, .12)', 'rgba(191, 227, 255, .6)', 2 * dpr);
+      circle(ctx, stick.x0 + stick.vx * R, stick.y0 + stick.vy * R, 18 * dpr, 'rgba(191, 227, 255, .55)', '#eaf6ff', 2 * dpr);
+    }
+  }
+  function fillPoly(c, pts) {
+    c.beginPath(); c.moveTo(pts[0], pts[1]);
+    for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]);
+    c.closePath(); c.fill();
+  }
+  function outline(p) {
+    ctx.save(); ctx.shadowColor = C.ice; ctx.shadowBlur = 12 * dpr; ctx.strokeStyle = '#bfe3ff'; ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    if (p.c) ctx.arc(p.c[0], p.c[1], p.c[2] + 4, 0, Math.PI * 2);
+    else if (p.draw === 'door') ctx.rect(p.r[0] + 2, p.r[1] + 16, p.r[2] - 4, 44);
+    else ctx.rect(p.r[0] - 4, p.r[1] - 4, p.r[2] + 8, p.r[3] + 8);
+    ctx.stroke(); ctx.restore();
