@@ -355,3 +355,51 @@ Object.assign(ja, {
   caughtWhere: '{where}で見つかった。',
   'look.hatch': '床下の点検口を見る', 'look.cables': 'ケーブル棚の中を見る', 'look.counter': 'カウンターの裏を見る', 'look.table': '大きなテーブルの下を見る',
   'room.server': 'サーバールーム', 'room.lost': '落とし物センター', 'room.office': 'オフィス', 'room.hall': '廊下', 'room.corr': '通路',
+  'where.hatch': '床下の点検口の中', 'where.cables': 'ケーブル棚の中', 'where.counter': 'カウンターの裏',
+  'where.table': '大きなテーブルの下', 'where.exit': '出口', 'where.open': '物陰のない所', 'where.boxes': '落とし物の箱のうしろ', 'where.coat': 'コート掛けのうしろ',
+  'wrong.hatch': '床下：ほこりと迷子のパケット。ページはなし。', 'wrong.cables': 'ケーブルばかり。どれもわたしにはつながってない。',
+  'wrong.counter': 'カウンターの裏：ベル、忘れ物の傘、403ページの整理券。', 'wrong.table': 'テーブルの下：パンくず。わたしはパンくずじゃない。',
+  'game.nothing': 'ここには何もないよ。家具のそばへ行って。', 'game.hiding': '{where}に隠れています。動かず、静かに。',
+  'game.out': '外に出ました。', 'game.seekGo': 'わたしを探して。家具のそばで E を押すか、タップして中を調べて。',
+  'game.hunt': 'もういいかい。探しに行くよ。', 'game.seen': '見つけた！逃げて！', 'game.lost': '見失った。近くを調べるね。',
+  'game.heard': '足音が聞こえた。', 'game.checking': '{where}を調べてる…',
+  'game.moved': '近づく音が聞こえたから、こっそり移動したよ。足音を聞いて。', 'game.movedAway': 'いない間に移動したよ。',
+  'tour.offerLabel': 'はじめて？', 'tour.offerTitle': 'かんたんな案内を見る？', 'tour.offerText': '8つの小さなステップで、全部わかります。',
+  'tour.take': '案内を見る', 'tour.alone': '自分で探検する', 'tour.step': 'ガイド · {i} / {n}',
+  'tour.next': '次へ', 'tour.back': '戻る', 'tour.done': '完了', 'tour.skip': 'スキップ',
+  ...tourSteps([
+    ['どちらにする？', '探す：わたしを見つけたら、行きたかったページへ案内します。隠れる：わたしが探します。'],
+    ['ハードモード', '探す時だけ。近づくと、わたしは一度だけ別の部屋へ逃げます。'],
+    ['キャラクター', 'あなたとわたしの見た目を選べます。プレイ中でもいつでも変更できます。'],
+    ['ヒント', '困ったら、このバーをクリック。わたしのいる部屋がわかります。'],
+    ['部屋', 'WASD、矢印キー、クリックで歩く。明かりの届く範囲だけ見えます。'],
+    ['近さ', 'バーが多く明るいほど近い。隠れる時は危険度を表示します。'],
+    ['調べる・隠れる', '家具のそばで E を押すか、ここをタップ。'],
+    ['帰り道', 'ホーム、戻る、検索はいつでもここに。部屋の EXIT もホームへ。'],
+  ]),
+  ...chars(['おばけ', 'クローラー', '夜のねこ', 'が', 'フロッピー', 'こうもり', 'カーソル', '404ページ'], [
+    '歩かずに浮かぶ、迷子のシーツ。', '迷子のページを探す小さな検索ボット。',
+    '暗闇でも見える。あなたのURLには興味なし。', '明かりに引き寄せられる。かくれんぼには不利。',
+    'ページを一度保存して、なくした1.44MBのディスク。', '暗闇に住み、動くと羽ばたく。',
+    '壊れたリンクをクリックしたポインター。', '行方不明のページそのもの。']),
+});
+
+// ---------- the Old Computer world: the critical-error box and RECOVER (recover.js) ----------
+// DOS's own output (DIR lines, "Volume in drive A", file names) stays in English, as the machine printed it.
+// Hindi and Japanese still need a native speaker's pass.
+Object.assign(en, {
+  crit: 'Not found reading drive A:',
+  'rec.title': 'What survived on the disk',
+  'rec.intro': 'This whole site lives on one floppy from 1986, one file per page. The page you asked for was in sector 404, and sector 404 is bad. Everything else reads fine: open a file, or inspect the bad sector.',
+  'rec.pathNotFound': 'Path not found: {dir}. Showing the working directory instead.',
+  'rec.surface': 'Disk surface', 'rec.mapKey': 'Each block is one track side. B is the bad one.', 'rec.mapSr': '80 track sides read, 1 bad: sector 404.',
+  'rec.inspect': 'Inspect sector 404', 'rec.close': 'Close (Esc)',
+  'rec.labelPage': '{file}, the {title} page', 'rec.labelReadme': '{file}, a note from the operator',
+  'rec.labelBad': '{file}, the page you asked for. Bad sector. Inspect it',
+  'rec.fine': '{size} bytes. This file reads fine.', 'rec.open': 'Open {file} ({route})', 'rec.home': 'Go home (A:\\)',
+  'rec.reading': 'Reading the first {n} bytes of sector 404.', 'rec.dumpSr': 'Hex dump of the sector. About a third of the bytes are unreadable.',
+  'rec.read': 'RECOVER read {got} of {total} characters of the name:', 'rec.closest': 'The closest file on this disk is {file}.',
+  'rec.none': 'No file on this disk looks like it.', 'rec.noneSub': 'The page is gone from the disk, but the rest reads fine. It may still be hiding in the rooms above.',
+  'rec.esc': 'Press Esc to go back to the directory.',
+  'rec.readme': 'ORIX disk, volume 1 of 1. Written {date}.\n\nThis disk is the Orix website, one file per page.\nINDEX.HTM is the front door.\n\nOne page never made it. Its name was\n  {missing}\nI was writing it to sector 404 when the drive\nmade that noise. The sector is bad now.\nThe page got out before it went, and it has\nbeen hiding in the rooms ever since. Find it\nand it will walk you where you meant to go.\n\nEverything else is fine. Start again from A:\\.\n\n- R., night operator, 5:16p',
+});
