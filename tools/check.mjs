@@ -415,3 +415,84 @@ console.log('7. Old Computer: the look, the critical-error box, RECOVER');
   ok(look.bg === '#000000' && look.text === '#7cc4ff', `ice-blue phosphor on black (${look.text} on ${look.bg})`);
   ok(look.filter === 'none', `the game room draws in its own ice-blue colours (filter: ${look.filter})`);
 
+  // Contrast: every text colour on the screen, and reverse video, measured from the page's own tokens.
+  const pairs = await page.evaluate(() => {
+    const v = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+    const lum = (hex) => {
+      const c = hex.replace('#', '').match(/../g).map((x) => parseInt(x, 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    };
+    const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+    const bg = v('--bg');
+    return [['normal text', v('--text'), bg], ['intense text', v('--intense'), bg], ['dim text', v('--muted'), bg],
+      ['reverse video (menu bar, buttons)', bg, v('--text')], ['focus and hover', bg, v('--intense')]].map(([n, f, b]) => [n, f, b, ratio(f, b)]);
+  });
+  for (const [n, f, b, r] of pairs) ok(r >= 4.5, `contrast, ${n}: ${f} on ${b} = ${r.toFixed(2)}:1 (AA needs 4.5)`);
+
+  // RECOVER: the files that survived, the operator's note, the bad sector.
+  await page.locator('#recover').scrollIntoViewIfNeeded();
+  const rows = await page.$$eval('#rec-files .rec-file', (bs) => bs.map((b) => b.getAttribute('aria-label')));
+  ok(rows.length === 7 && rows.some((r) => /README\.TXT/.test(r)) && /PRICNG\.HTM, the page you asked for/.test(rows.at(-1)), `DIR lists 5 pages, README and the missing file (${rows.length} rows)`);
+  await page.getByRole('button', { name: /README\.TXT/ }).focus();
+  await page.keyboard.press('Enter');
+  const win = page.locator('#dlg-win');
+  ok(await win.isVisible() && /A:\\PRICNG\.HTM/.test(await win.innerText()), "the operator's README remembers the missing file's name");
+  await page.keyboard.press('Escape');
+  ok(!(await win.isVisible()) && await page.evaluate(() => /README/.test(document.activeElement.getAttribute('aria-label') || '')), 'Esc closes it and focus returns to the row');
+  await page.click('#rec-inspect');
+  await page.waitForSelector('#dlg-win .result p', { timeout: 6000 });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(SHOTS, 'recover-inspect.png') });
+  const res = await win.innerText();
+  ok(/RECOVER read \d+ of 10/.test(res) && /PRICING\.HTM/.test(res), 'inspecting sector 404 rebuilds the name and finds PRICING.HTM');
+  // About a third of the bytes are lost, so look for any 3 characters in a row from what the sector held.
+  const held = 'You asked for /pricng<TITLE>PRICNG.HTM';
+  const runs = [...Array(held.length - 2).keys()].filter((i) => res.includes(held.slice(i, i + 3)));
+  ok(runs.length >= 3, `the hex dump holds the visitor's own URL and file name (${runs.length} readable 3-letter runs)`);
+  await page.keyboard.press('Escape');
+  ok(!errors.length, 'no console errors (RECOVER): ' + errors.join(' | '));
+  await ctx.close();
+}
+{
+  // A nested missing path: DOS's "Path not found", then the working directory. The critical-error box's ways out
+  // are on a phone's first screen and named for screen readers.
+  const { ctx, page, errors } = await open('/deep/lost/page?test&notour', { viewport: { width: 360, height: 740 }, dpr: 2 });
+  ok(/Path not found: A:\\DEEP\\LOST/.test(await page.textContent('#rec-path')) && !(await page.isHidden('#rec-path')), 'nested path: "Path not found: A:\\DEEP\\LOST"');
+  const ways = await page.evaluate(() => [...document.querySelectorAll('.crit-way')].map((b) => {
+    const r = b.getBoundingClientRect();
+    const name = [...b.childNodes].filter((n) => n.nodeType === 3 || n.getAttribute('aria-hidden') !== 'true').map((n) => n.textContent).join('');
+    return { name, inView: r.width > 0 && r.top >= 0 && r.bottom <= innerHeight + 260 };
+  }));
+  ok(ways.map((w) => w.name).join(',') === 'Home,Back,Search', `the error box offers (H)ome (B)ack (S)earch, read as ${ways.map((w) => w.name).join(', ')}`);
+  ok(ways.every((w) => w.inView), 'phone 360 px: they sit just under the explanation, near the first screen');
+  ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 0, 'phone 360 px: no sideways scroll');
+  await page.screenshot({ path: path.join(SHOTS, 'phone-360-nested.png'), fullPage: true });
+  ok(!errors.length, 'no console errors (nested, 360 px): ' + errors.join(' | '));
+  await ctx.close();
+}
+{
+  // No JavaScript: still a 404 that explains itself, with Home and the surviving files as plain links.
+  const ctx = await browser.newContext({ javaScriptEnabled: false });
+  const page = await ctx.newPage();
+  const res = await page.goto(BASE + '/ghost');
+  ok(res.status() === 404, 'JavaScript off: status 404');
+  ok(/sector 404/.test(await page.textContent('#explain')) && await page.locator('.crit-way[href="/"]').isVisible() && await page.locator('#rec-files a').count() === 5,
+    'JavaScript off: the explanation, Home, and the five surviving files as links');
+  await ctx.close();
+}
+{
+  // Reduced motion: the disk map is drawn at once and the sector reads at once.
+  const { ctx, page } = await open('/pricng?test&notour', { rm: true });
+  const swept = await page.$$eval('#rec-map i', (cs) => cs.every((c) => c.className === 'read' || c.className === 'bad'));
+  ok(swept, 'reduced motion: the disk map is drawn at once, no sweep');
+  const t0 = Date.now();
+  await page.click('#rec-inspect');
+  await page.waitForSelector('#dlg-win .result p', { timeout: 3000 });
+  ok(Date.now() - t0 < 1500, `reduced motion: the sector reads at once (${Date.now() - t0} ms)`);
+  ok(await page.evaluate(() => getComputedStyle(document.querySelector('.hiding'), '::after').animationName) === 'none', 'reduced motion: the block cursor does not blink');
+  await ctx.close();
+}
+
+await browser.close();
+console.log(failures.length ? `\n${failures.length} check(s) failed.` : '\nAll checks passed.');
+process.exit(failures.length ? 1 : 0);
