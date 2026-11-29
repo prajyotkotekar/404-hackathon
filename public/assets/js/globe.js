@@ -1,10 +1,10 @@
-// The opening: dots are born, become a spinning globe, scatter, and form "404".
+// The opening: dots are born, become a skull (haunted-demo; it was a spinning globe), scatter, and form "404".
 // Ported from prototype-3/index.html (page 1). Here it plays once and then hands over to the game:
 // playGlobe() resolves after "404" has held for CONFIG.timing.handoff ms, or as soon as the visitor
 // presses a key or clicks.
 
 export const CONFIG = {
-  dotCount: 1300,
+  dotCount: 1500,
   dotRadius: 2,
   opacityMin: 0.55,
   opacityMax: 1,
@@ -14,8 +14,10 @@ export const CONFIG = {
     birth: 1500, birthFade: 380, toGlobe: 1300, globe: 3000,
     scatter: 1500, form: 1700, handoff: 1500, stagger: 260,
   },
+  // haunted-demo: the "globe" is a skull now. It doesn't spin: it turns slowly to one side and back (sway, in
+  // radians, over swayPeriod ms) and nods a little, so it always faces you. Its size is a share of the height.
   globe: {
-    radius: 0.3, perspective: 2.6, spin: 0.38, tilt: 0.32,
+    radius: 0.3, perspective: 2.6, spin: 0.38, tilt: -0.05, sway: 0.48, swayPeriod: 8400, height: 0.33,
     backOpacity: 0.22, backSize: 0.55, frontSize: 1.3, birthSpread: 0.5,
   },
   text: {
@@ -29,38 +31,63 @@ export const CONFIG = {
   maxFrameStep: 50,
 };
 
+import { createBlood } from './blood.js';
+import { skullPoints } from './skull.js';
+
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const lerp = (a, b, k) => a + (b - a) * k;
 const easeOutCubic = (k) => 1 - Math.pow(1 - k, 3);
 const easeInOutCubic = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
 const rand = (a, b) => a + Math.random() * (b - a);
 
-export function playGlobe(canvas) {
+// The skull's points take ~0.1 s to work out: main.js calls this while it waits for the fonts (nothing moves
+// then), so the opening's first frames don't stall.
+// The skull's dots take ~0.1-0.3 s to work out, so a worker does it (skull-worker.js) while main.js waits for the
+// fonts. If workers fail, it's done here instead.
+let skullCache = null;
+export function prepareSkull() {
+  if (skullCache) return skullCache;
+  const here = () => skullPoints(CONFIG.dotCount);
+  skullCache = new Promise((resolve) => {
+    let w;
+    try { w = new Worker(new URL('./skull-worker.js', import.meta.url), { type: 'module' }); } catch { resolve(here()); return; }
+    const t = setTimeout(() => { w.terminate(); resolve(here()); }, 4000);
+    w.onmessage = (e) => { clearTimeout(t); w.terminate(); const pts = e.data.pts; pts.sockets = e.data.sockets; resolve(pts); };
+    w.onerror = () => { clearTimeout(t); w.terminate(); resolve(here()); };
+    w.postMessage(CONFIG.dotCount);
+  });
+  return skullCache;
+}
+
+export async function playGlobe(canvas) {
+  const skull = await prepareSkull();
   return new Promise((resolve) => {
     const ctx = canvas.getContext('2d');
-    let W = 0, H = 0, cx = 0, cy = 0, R = 0;
+    let W = 0, H = 0, cx = 0, cy = 0, R = 0, frameDt = 0, dotK = 1;
+    // haunted-demo: blood seeps along the top of the screen and drips behind the dots (blood.js)
+    const blood = createBlood();
 
     function measure() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       W = window.innerWidth; H = window.innerHeight;
       cx = W / 2; cy = H / 2;
-      R = Math.min(W, H) * CONFIG.globe.radius;
+      R = Math.min(W * 0.4, H * CONFIG.globe.height);
+      dotK = Math.max(0.6, Math.min(1, R / 290)); // smaller skull, finer dots, so its face stays readable
       canvas.width = Math.round(W * dpr);
       canvas.height = Math.round(H * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      blood.layout(ctx, W, H);
     }
 
-    // Particles on a Fibonacci sphere; each stores from (f*), to (t*), delay and current state.
+    // Particles on the skull (skull.js: stippled, so the face reads); each stores from (f*), to (t*), delay and
+    // current state, and its surface direction (n*) so the far side fades as the skull turns.
     const N = CONFIG.dotCount;
-    const golden = Math.PI * (3 - Math.sqrt(5));
     const particles = [];
     for (let i = 0; i < N; i++) {
-      const gy = 1 - ((i + 0.5) / N) * 2;
-      const r = Math.sqrt(1 - gy * gy);
-      const th = golden * i;
+      const k = skull[i % skull.length];
       particles.push({
-        gx: Math.cos(th) * r, gy, gz: Math.sin(th) * r,
-        base: rand(CONFIG.opacityMin, CONFIG.opacityMax),
+        gx: k.x, gy: k.y, gz: k.z, nx: k.nx, nz: k.nz,
+        base: rand(CONFIG.opacityMin, CONFIG.opacityMax) * k.shade, size: k.size || 1,
         x: 0, y: 0, a: 0, s: 0, fx: 0, fy: 0, fa: 0, fs: 0, tx: 0, ty: 0, ta: 0, ts: 0,
         delay: 0, target: -1, birthRank: 0,
       });
@@ -69,20 +96,28 @@ export function playGlobe(canvas) {
       .forEach(([, i], rank) => { particles[i].birthRank = rank / N; });
 
     const G = { x: 0, y: 0, a: 0, s: 0 };
+    // the skull's slow turn and nod
+    let tiltNow = CONFIG.globe.tilt, angleNow = 0;
+    function sway() {
+      const g = CONFIG.globe, ph = (clock / g.swayPeriod) * Math.PI * 2;
+      tiltNow = g.tilt + 0.045 * Math.sin(ph * 2 + 1);
+      return (angleNow = g.sway * Math.sin(ph));
+    }
     function globePoint(p, angle) {
       const g = CONFIG.globe;
       const cosA = Math.cos(angle), sinA = Math.sin(angle);
       const x1 = p.gx * cosA + p.gz * sinA;
       const z1 = -p.gx * sinA + p.gz * cosA;
-      const cosT = Math.cos(g.tilt), sinT = Math.sin(g.tilt);
+      const cosT = Math.cos(tiltNow), sinT = Math.sin(tiltNow);
       const y2 = p.gy * cosT - z1 * sinT;
       const z2 = p.gy * sinT + z1 * cosT;
       const scale = g.perspective / (g.perspective - z2);
       const depth = (z2 + 1) / 2;
       G.x = cx + x1 * R * scale;
       G.y = cy + y2 * R * scale;
-      G.a = p.base * (g.backOpacity + (1 - g.backOpacity) * depth);
-      G.s = CONFIG.dotRadius * lerp(g.backSize, g.frontSize, depth) * scale;
+      const facing = -p.nx * sinA + p.nz * cosA; // turned away from you: fade (there's no real hidden-surface test)
+      G.a = p.base * (g.backOpacity + (1 - g.backOpacity) * depth) * (facing > 0 ? 1 : Math.max(0.05, 1 + facing * 3));
+      G.s = CONFIG.dotRadius * dotK * p.size * lerp(g.backSize, g.frontSize, depth) * scale;
       return G;
     }
 
@@ -176,6 +211,11 @@ export function playGlobe(canvas) {
 
     const NEXT = { birth: 'toGlobe', toGlobe: 'globe', globe: 'scatter', scatter: 'form', form: 'handoff', handoff: 'done' };
     let phase = 'birth', phaseStart = 0, clock = 0, last = 0, raf = 0, finished = false;
+    // The page's look can set the opening's colours (--globe-bg, --globe-dot as "r, g, b").
+    const css = getComputedStyle(document.documentElement);
+    const gBg = css.getPropertyValue('--globe-bg').trim(), gDot = css.getPropertyValue('--globe-dot').trim();
+    if (gBg) CONFIG.colors.background = gBg;
+    if (/^\d+\s*,\s*\d+\s*,\s*\d+$/.test(gDot)) CONFIG.colors.dot = gDot;
     // As "404" holds, the dots warm from their own colour into the page's accent colour.
     const base = CONFIG.colors.dot.split(',').map(Number);
     let accent = base.slice();
@@ -203,7 +243,7 @@ export function playGlobe(canvas) {
     function update() {
       const T = CONFIG.timing;
       const t = clock - phaseStart;
-      const angle = (clock / 1000) * CONFIG.globe.spin;
+      const angle = sway();
       if (phase === 'birth') {
         const lag = T.birth - T.birthFade;
         const spread = R * CONFIG.globe.birthSpread;
@@ -237,19 +277,53 @@ export function playGlobe(canvas) {
       }
     }
 
+    // the dot: a soft-edged disc drawn once (again only when the colour changes, during the hand-over)
+    const sprite = document.createElement('canvas'), sctx = sprite.getContext('2d');
+    sprite.width = sprite.height = 32;
+    let spriteCol = '';
+    function paintSprite(col) {
+      spriteCol = col;
+      sctx.clearRect(0, 0, 32, 32); sctx.fillStyle = col;
+      sctx.beginPath(); sctx.arc(16, 16, 15, 0, Math.PI * 2); sctx.fill();
+    }
     function draw() {
-      ctx.fillStyle = CONFIG.colors.background;
-      ctx.fillRect(0, 0, W, H);
+      // the background, the glow under the blood and the dark corners are still CSS layers on #intro (haunt.css),
+      // so the canvas only clears and draws what moves
+      ctx.clearRect(0, 0, W, H);
+      blood.draw(ctx, frameDt / 1000);
+      embers();
       const k = phase === 'handoff' ? Math.min(1, (clock - phaseStart) / 700) : 0;
       ctx.fillStyle = `rgb(${accent.map((c, i) => Math.round(base[i] + (c - base[i]) * k)).join(',')})`;
+      // Every dot is the same small round image, stamped (drawImage) at its size and alpha: the GPU batches those.
+      // (Arcs filled one by one cost more, and many arcs in one path made Chrome draw in software.)
+      const col = ctx.fillStyle;
+      if (col !== spriteCol) paintSprite(col);
       for (const p of particles) {
         if (p.a <= 0.01 || p.s <= 0.05) continue;
         ctx.globalAlpha = p.a;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.s, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.drawImage(sprite, p.x - p.s, p.y - p.s, p.s * 2, p.s * 2);
       }
       ctx.globalAlpha = 1;
+    }
+
+    // Two embers in the eye sockets: a red glow that fades in once the skull has formed, flickers like a coal, and goes
+    // out as the dots scatter. Drawn behind the dots, so it looks lit from inside.
+    const sockets = skull.sockets.map((k) => ({ gx: k.x, gy: k.y, gz: k.z, nx: 0, nz: 1, base: 1 }));
+    function embers() {
+      const t = clock - phaseStart;
+      const k = phase === 'globe' ? clamp01((t - 150) / 900) : phase === 'scatter' ? 1 - clamp01(t / 350) : 0; // only once the skull has formed
+      if (k <= 0) return;
+      const flick = 0.78 + 0.14 * Math.sin(clock * 0.0047) + 0.08 * Math.sin(clock * 0.0131 + 2);
+      for (const so of sockets) {
+        const g = globePoint(so, angleNow), x = g.x, y = g.y, r = R * 0.2, a = k * flick;
+        const grd = ctx.createRadialGradient(x, y, 0, x, y, r);
+        grd.addColorStop(0, `rgba(255, 70, 90, ${(0.75 * a).toFixed(3)})`);
+        grd.addColorStop(0.18, `rgba(230, 20, 52, ${(0.45 * a).toFixed(3)})`);
+        grd.addColorStop(0.55, `rgba(150, 0, 28, ${(0.16 * a).toFixed(3)})`);
+        grd.addColorStop(1, 'rgba(120, 0, 20, 0)');
+        ctx.fillStyle = grd;
+        ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      }
     }
 
     function frame(now) {
@@ -257,6 +331,7 @@ export function playGlobe(canvas) {
       const dt = last ? Math.min(now - last, CONFIG.maxFrameStep) : 0;
       last = now;
       clock += dt;
+      frameDt = dt;
       update();
       if (!finished) { draw(); raf = requestAnimationFrame(frame); }
     }
