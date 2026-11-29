@@ -187,3 +187,120 @@ export function playGlobe(canvas) {
       }
     }
 
+    function enter(next) {
+      phase = next;
+      phaseStart = clock;
+      if (phase === 'toGlobe') captureFrom(false);
+      if (phase === 'scatter') { captureFrom(true); setScatterTargets(); }
+      if (phase === 'form') { captureFrom(true); assignTextTargets(); }
+      if (phase === 'handoff') {
+        const v = getComputedStyle(document.documentElement).getPropertyValue('--accent-rgb').split(',').map(Number);
+        if (v.length === 3 && v.every((n) => n >= 0)) accent = v;
+      }
+      if (phase === 'done') finish();
+    }
+
+    function update() {
+      const T = CONFIG.timing;
+      const t = clock - phaseStart;
+      const angle = (clock / 1000) * CONFIG.globe.spin;
+      if (phase === 'birth') {
+        const lag = T.birth - T.birthFade;
+        const spread = R * CONFIG.globe.birthSpread;
+        for (const p of particles) {
+          const k = easeOutCubic(clamp01((t - p.birthRank * lag) / T.birthFade));
+          p.x = cx + p.gx * spread; p.y = cy + p.gy * spread;
+          p.a = p.base * k; p.s = CONFIG.dotRadius * k;
+        }
+      } else if (phase === 'toGlobe') {
+        const k = easeInOutCubic(clamp01(t / T.toGlobe));
+        for (const p of particles) {
+          const g = globePoint(p, angle);
+          p.x = lerp(p.fx, g.x, k); p.y = lerp(p.fy, g.y, k); p.a = lerp(p.fa, g.a, k); p.s = lerp(p.fs, g.s, k);
+        }
+      } else if (phase === 'globe') {
+        for (const p of particles) {
+          const g = globePoint(p, angle);
+          p.x = g.x; p.y = g.y; p.a = g.a; p.s = g.s;
+        }
+      } else if (phase === 'scatter' || phase === 'form') {
+        const ease = phase === 'form' ? easeInOutCubic : easeOutCubic;
+        const span = Math.max(1, T[phase] - T.stagger);
+        for (const p of particles) {
+          const k = ease(clamp01((t - p.delay) / span));
+          p.x = lerp(p.fx, p.tx, k); p.y = lerp(p.fy, p.ty, k); p.a = lerp(p.fa, p.ta, k); p.s = lerp(p.fs, p.ts, k);
+        }
+      }
+      if (phase !== 'done' && t >= T[phase]) {
+        if (phase === 'form') for (const p of particles) { p.x = p.tx; p.y = p.ty; p.a = p.ta; p.s = p.ts; }
+        enter(NEXT[phase]);
+      }
+    }
+
+    function draw() {
+      ctx.fillStyle = CONFIG.colors.background;
+      ctx.fillRect(0, 0, W, H);
+      const k = phase === 'handoff' ? Math.min(1, (clock - phaseStart) / 700) : 0;
+      ctx.fillStyle = `rgb(${accent.map((c, i) => Math.round(base[i] + (c - base[i]) * k)).join(',')})`;
+      for (const p of particles) {
+        if (p.a <= 0.01 || p.s <= 0.05) continue;
+        ctx.globalAlpha = p.a;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.s, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    function frame(now) {
+      if (finished) return;
+      const dt = last ? Math.min(now - last, CONFIG.maxFrameStep) : 0;
+      last = now;
+      clock += dt;
+      update();
+      if (!finished) { draw(); raf = requestAnimationFrame(frame); }
+    }
+
+    let resizeTimer = 0;
+    function onResize() {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        const oldW = W, oldH = H;
+        measure();
+        const sx = W / (oldW || W), sy = H / (oldH || H);
+        for (const p of particles) { p.x *= sx; p.y *= sy; p.fx *= sx; p.fy *= sy; p.tx *= sx; p.ty *= sy; }
+        computeTextTargets();
+        if (phase === 'form' || phase === 'handoff') {
+          for (const p of particles) { p.fx = p.x; p.fy = p.y; p.fa = p.a; p.fs = p.s; }
+          assignTextTargets();
+          if (phase === 'handoff') for (const p of particles) { p.x = p.tx; p.y = p.ty; p.a = p.ta; p.s = p.ts; }
+          else phaseStart = clock;
+        }
+      }, 120);
+    }
+
+    function onSkip(e) {
+      if (e.type === 'keydown' && e.key === 'Tab') return; // let Tab reach the page
+      finish();
+    }
+
+    function finish() {
+      if (finished) return;
+      finished = true;
+      cancelAnimationFrame(raf);
+      clearTimeout(resizeTimer);
+      removeEventListener('resize', onResize);
+      removeEventListener('keydown', onSkip, true);
+      removeEventListener('pointerdown', onSkip, true);
+      resolve();
+    }
+
+    measure();
+    computeTextTargets();
+    addEventListener('resize', onResize);
+    addEventListener('keydown', onSkip, true);
+    addEventListener('pointerdown', onSkip, true);
+    enter('birth');
+    raf = requestAnimationFrame(frame);
+  });
+}
