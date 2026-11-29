@@ -159,3 +159,52 @@ const ja = {
   proximity: '距離',
   'heat.cold': 'つめたい。', 'heat.cool': 'すこしつめたい。', 'heat.warm': 'あたたかい。', 'heat.hot': 'あつい。',
   'heat.burning': 'ほとんどわたしの上に立っています。',
+  ...zip('look', ['サーバーラックのうしろを見る', 'ファイルキャビネットの中を見る', '机の下を見る', 'ブラインドのうしろを見る', '書類箱のうしろを見る', '観葉植物のうしろを見る', 'ウォーターサーバーのうしろを見る', 'コートのうしろを見る', 'コピー機のうしろを見る']),
+  ...zip('where', ['サーバーラックのうしろ', 'ファイルキャビネットの中', '机の下', 'ブラインドのうしろ', '書類箱のうしろ', '観葉植物のうしろ', 'ウォーターサーバーのうしろ', 'コートのうしろ', 'コピー機のうしろ']),
+  ...zip('wrong', [
+    'サーバーが静かにうなっているだけ。彼らもわたしの居場所を知りません。',
+    '1993年の書類。五十音順。わたしは入っていません。',
+    '机の下：ケーブル一本、冷めたコーヒー、ページはなし。',
+    '窓だけ。街はまだ起きています。外でわたしを探す人はいません。',
+    '書類箱。どれも「その他」と書いてあります。',
+    '観葉植物。あなたのURLより元気です。',
+    'ウォーターサーバー。みんなここで噂話をしますが、わたしを見た人はいません。',
+    'トレンチコート。2019年に誰かが置いていきました。',
+    'コピー機。いつものように紙詰まり。わたしではありません。']),
+  moved: '足音が聞こえたので、場所を変えました。',
+  movedAway: '場所を変えました。出ていくのを見ていたので。',
+  titleAway: 'もういいかい…',
+  'found.shy': '見つかりました。{route} に行きたかったんですよね？ ご案内します。',
+  'found.smug': '時間がかかりましたね。{route} でしょう？ 入力した瞬間にわかっていました。',
+  'found.dramatic': '信じられない。いいでしょう。{route} ですね。ついてきてください。隠れ場所は内緒ですよ。',
+  foundNoGuess: '見つかりました。正直、どこへ行きたかったのかわかりません。ホームなら安心です。検索もどうぞ。',
+  takeMe: '{route} へ行く', elsewhere: 'ほかの場所', tookYou: '{t}秒で発見。', peeked: 'ヒントを一度のぞきました。',
+  hintLabel: 'ヒント',
+  'side.left': 'わたしは左のほうにいます。', 'side.middle': 'わたしは真ん中あたりにいます。', 'side.right': 'わたしは右のほうにいます。',
+  peekedSay: 'のぞきましたね。覚えておきます。',
+  sulk: 'わかりました。ホームはこちらです。',
+  wallTitle: '壁に名前を残す', nameLabel: '名前', noteLabel: 'ひとこと（任意）', scratch: '書く',
+  scratched: '書きました。壁に残っています。光を当ててみてください。', nameNeeded: 'まず名前を入れてください。',
+  others: 'ここで迷った人たち', nobody: 'まだ誰もいません。最初の一人になれます。',
+  bandLabel: '最近ここで迷った人',
+  caught: 'みつけた。', caughtSub: '三回勝負にしますか？', retry: 'もう一度隠れる',
+  survived: '隠れるのが上手ですね。鍵をどうぞ。', openAttic: '屋根裏を開ける',
+  timer: '{n}秒', lightFar: '光は遠くにあります。', lightNear: '光が近づいています。', lightOn: '光がすぐそばにあります。',
+  offline: '停電です。かくれんぼ日和。',
+  atticTitle: '屋根裏', atticBody: 'わたしが隠れた場所すべて、あなただけに：',
+  atticEmpty: 'まだ何もありません。まずわたしを見つけてください。', atticKey: '鍵を持っていますね。',
+  close: '閉じる', playAgain: 'もう一度遊ぶ',
+  exit: '非常口', exitLabel: 'ホームページへ出る',
+  feedLabel: 'ページが隠れている部屋',
+  torchHint: '懐中電灯：マウス、指、Tab',
+  searching: '捜索中',
+  headers: 'レスポンスヘッダー',
+  footNote: 'Ready or Not はかくれんぼの404です。壊れたアドレスごとに部屋が生まれます。',
+};
+
+// ---------- the top-down game (game.js), its panel, the guide and the reward redirect ----------
+// Hindi and Japanese still need a native speaker's pass.
+const CHAR_IDS = ['ghost', 'bot', 'cat', 'moth', 'floppy', 'bat', 'cursor', 'page'];
+const chars = (names, blurbs) => Object.fromEntries(CHAR_IDS.flatMap((id, i) => [[`ch.${id}`, names[i]], [`chb.${id}`, blurbs[i]]]));
+const tourSteps = (arr) => Object.fromEntries(arr.flatMap(([title, text], i) => [[`tour.t${i + 1}`, title], [`tour.x${i + 1}`, text]]));
+
