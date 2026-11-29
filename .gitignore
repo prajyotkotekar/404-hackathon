@@ -1,0 +1,35 @@
+# API keys and secrets
+# Never commit real keys. Share variable names through .env.example instead.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.secret
+secrets.*
+*credentials*.json
+service-account*.json
+api-keys.*
+.npmrc
+
+# Dependencies
+node_modules/
+
+# Files the app and its tools generate
+data/
+shots/
+*.log
+coverage/
+dist/
+
+# Deployment
+.vercel/
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
