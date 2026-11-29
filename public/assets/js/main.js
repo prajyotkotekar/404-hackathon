@@ -336,3 +336,117 @@ function applyLook() {
   for (const who of ['you', 'them']) $('#pick-' + who).querySelectorAll('.g-char').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === look[who])));
   el.castNow.textContent = t('castVs', { a: t('ch.' + look.you), b: t('ch.' + look.them) });
 }
+function nameCharacters() {
+  document.querySelectorAll('.g-char').forEach((b) => {
+    b.querySelector('span').textContent = t('ch.' + b.dataset.id);
+    b.setAttribute('aria-label', `${t('ch.' + b.dataset.id)}: ${t('chb.' + b.dataset.id)}`);
+  });
+}
+const paintPreviews = () => document.querySelectorAll('.g-char').forEach((b) => drawPreview(b.querySelector('canvas'), b.dataset.id));
+// Hover or focus a character: it walks in place inside its tile, turning every two seconds.
+let anim = null;
+function animate(b) {
+  if (RM || anim?.b === b) return;
+  if (anim) still(anim.b);
+  const cv = b.querySelector('canvas'), id = b.dataset.id, t0 = performance.now();
+  anim = { b, raf: 0 };
+  const tick = (now) => {
+    const s = (now - t0) / 1000;
+    drawPreview(cv, id, { moving: true, t: s, phase: s * 14, face: Math.floor(s / 2) % 2 ? -1 : 1 });
+    anim.raf = requestAnimationFrame(tick);
+  };
+  anim.raf = requestAnimationFrame(tick);
+}
+function still(b) {
+  if (anim?.b !== b) return;
+  cancelAnimationFrame(anim.raf);
+  anim = null;
+  drawPreview(b.querySelector('canvas'), b.dataset.id);
+}
+el.cast.addEventListener('toggle', paintPreviews); // previews are 0-sized while folded
+
+// ---------- text ----------
+function fillWithCode(node, template, code) {
+  node.textContent = '';
+  const [a, b = ''] = template.split(/\{path\}|\{route\}/);
+  const c = document.createElement('code');
+  c.textContent = code;
+  node.append(a, c, b);
+}
+
+function applyText() {
+  el.html.lang = getLang();
+  document.title = t('docTitle');
+  document.querySelectorAll('[data-i18n]').forEach((n) => { n.textContent = t(n.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-ph]').forEach((n) => { n.placeholder = t(n.dataset.i18nPh); });
+  document.querySelectorAll('[data-i18n-label]').forEach((n) => n.setAttribute('aria-label', t(n.dataset.i18nLabel)));
+  el.crumb.textContent = shownPath;
+  el.label.textContent = t('label', { n: fmtNum(visit, 2) });
+  fillWithCode(el.explain, t('explain'), shownPath);
+  el.sound.textContent = sound.isOn() ? t('soundOn') : t('soundOff');
+  el.sound.setAttribute('aria-pressed', String(sound.isOn()));
+  $('#start-keys').textContent = t(coarse ? 'startKeysTouch' : 'startKeys');
+  el.meterLabel.textContent = t(mode === 'seek' ? 'meterSeek' : 'meterHide');
+  if (heatLevel !== 'none') el.heat.textContent = t((mode === 'seek' ? 'm.' : 'd.') + heatLevel);
+  el.useLabel.textContent = t('act.' + (mode === 'seek' ? 'look' : 'hide'));
+  setHint();
+  renderSpots();
+  nameCharacters();
+  applyLook();
+  renderBand();
+  renderCritWays();
+  rec?.apply();
+  if (getLang() !== 'en') loadScriptFont(getLang());
+}
+let rec = null; // RECOVER (recover.js), started in boot()
+
+// The critical-error box's choices, DOS style: "(H)ome (B)ack (S)earch" in English, "(H) होम" etc. otherwise.
+// The brackets and the key letter are hidden from screen readers when they'd be read twice, so the name is the word.
+function renderCritWays() {
+  for (const b of document.querySelectorAll('[data-crit]')) {
+    const word = t(b.dataset.crit), letter = b.textContent.match(/\(?([A-Z])\)?/)?.[1] || word[0].toUpperCase();
+    const hide = (s) => { const x = document.createElement('span'); x.setAttribute('aria-hidden', 'true'); x.textContent = s; return x; };
+    b.textContent = '';
+    if (word[0]?.toUpperCase() === letter) b.append(hide('('), word[0], hide(')'), word.slice(1));
+    else b.append(hide(`(${letter}) `), word);
+  }
+}
+$('#crit-back').hidden = false;
+$('#crit-search').hidden = false;
+$('#crit-back').addEventListener('click', () => el.back.click());
+$('#crit-search').addEventListener('click', () => openSearch());
+
+function loadScriptFont(l) {
+  const id = 'font-' + l;
+  if (document.getElementById(id)) return;
+  const fam = l === 'hi' ? 'Noto+Serif+Devanagari:wght@300..500' : 'Noto+Serif+JP:wght@300;400;500';
+  const link = document.createElement('link');
+  link.id = id;
+  link.rel = 'stylesheet';
+  link.href = `https://fonts.googleapis.com/css2?family=${fam}&display=swap`;
+  document.head.append(link);
+}
+
+// ---------- hint behind a redaction bar ----------
+function markPeek() {
+  if (game.phase !== 'play' || peeked || mode !== 'seek') return;
+  peeked = true;
+  toast(t('peekedSay'));
+}
+el.redact.addEventListener('pointerenter', markPeek);
+el.redact.addEventListener('focus', markPeek);
+el.redact.addEventListener('click', () => {
+  el.redact.setAttribute('aria-expanded', 'true');
+  markPeek();
+  announce(el.redactText.textContent);
+});
+
+// ---------- the guide ----------
+const tour = initTour({
+  t,
+  offer: !params.has('notour'),
+  steps: () => ['.g-modes', '.g-hard', '#cast summary', '.hint-row', '#stage-wrap', '#g-meter', '#g-use', '.ctas'].map((sel, i) => ({
+    el: sel, title: t(`tour.t${i + 1}`), text: t(`tour.x${i + 1}`), inBox: i >= 4 && i <= 6,
+  })),
+});
+
