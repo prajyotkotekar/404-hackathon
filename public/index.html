@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orix</title>
+<meta name="description" content="A small site with a very shy 404.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/assets/fonts/Web437_IBM_MDA.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="/assets/css/site.css">
+<script>
+/* Arriving through the 404 page's portal? Cover the first paint in the vortex's navy, then arrive.js drains it away.
+   Again when Back restores this page from the browser's cache. */
+(function () { function arrive() { try { var r = document.documentElement, p = JSON.parse(sessionStorage.getItem('orix-portal')); if (p && Date.now() - p.start < 20000 && !matchMedia('(prefers-reduced-motion: reduce)').matches) { r.classList.add('arriving'); import('/assets/js/arrive.js').then(function (m) { m.run(); }).catch(function () { r.classList.remove('arriving'); }); setTimeout(function () { r.classList.remove('arriving'); }, 4000); } } catch (e) {} } arrive(); addEventListener('pageshow', function (e) { if (e.persisted) arrive(); }); })();
+</script>
+</head>
+<body>
+  <header class="top">
+    <a class="logo" href="/">Orix</a>
+    <nav aria-label="Main">
+      <a href="/" aria-current="page">Home</a>
+      <a href="/about">About</a>
+      <a href="/pricing">Pricing</a>
+      <a href="/blog">Blog</a>
+      <a href="/contact">Contact</a>
+    </nav>
+  </header>
+  <main>
+    <h1>A small site with a very shy 404.</h1>
+    <p>This is the demo site for <strong>Ready or Not</strong>, our 404 page. Every other page here is ordinary on purpose.</p>
+    <p>The interesting part is what happens when you ask for a page that doesn't exist. Try one:</p>
+    <p><a class="big" href="/this-does-not-exist">/this-does-not-exist</a></p>
+    <p>Or type your own nonsense into the address bar. Each broken address builds a different room, and the same address always builds the same one.</p>
+  </main>
+  <footer>
+    <p>This link is broken on purpose: <a href="/broken-link-on-purpose">/broken-link-on-purpose</a></p>
+  </footer>
+</body>
+</html>
