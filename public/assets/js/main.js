@@ -568,3 +568,151 @@ function renderResults(q) {
 }
 function closeResults() { el.results.hidden = true; }
 
+el.searchForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  renderResults(el.q.value);
+  el.results.querySelector('a')?.focus();
+});
+el.q.addEventListener('input', () => renderResults(el.q.value));
+el.q.addEventListener('focus', () => renderResults(el.q.value));
+document.addEventListener('pointerdown', (e) => {
+  if (!el.results.hidden && !e.target.closest('#results, #search, #search-link')) closeResults();
+});
+function openSearch() {
+  el.q.scrollIntoView({ block: 'nearest' });
+  el.q.focus();
+  renderResults(el.q.value);
+}
+el.searchLink.addEventListener('click', openSearch);
+
+// ---------- language, sound ----------
+for (const [code, name] of LANGS) {
+  const o = document.createElement('option');
+  o.value = code;
+  o.textContent = name;
+  el.lang.append(o);
+}
+el.lang.value = getLang();
+el.lang.addEventListener('change', () => {
+  setLang(el.lang.value);
+  store.lang = el.lang.value;
+  persist();
+  applyText();
+});
+
+el.sound.addEventListener('click', () => {
+  sound.setOn(!sound.isOn());
+  store.sound = sound.isOn();
+  persist();
+  applyText();
+  if (sound.isOn()) sound.click();
+});
+
+// Heartbeat: faster as you get warmer (seek) or as the seeker gets closer (hide).
+const BEAT = { none: 0, cold: 1400, cool: 1100, warm: 800, hot: 550, burning: 380 };
+(function beat() {
+  const ms = BEAT[heatLevel];
+  if (ms && sound.isOn() && !document.hidden && game.phase === 'play') sound.beat();
+  setTimeout(beat, ms || 500);
+})();
+
+// ---------- the wall (guestbook) ----------
+function renderOthers() {
+  const ul = $('#others');
+  ul.textContent = '';
+  if (!wallEntries.length) {
+    const li = document.createElement('li');
+    li.textContent = t('nobody');
+    ul.append(li);
+    return;
+  }
+  for (const e of wallEntries.slice(0, 6)) {
+    const li = document.createElement('li');
+    const meta = document.createElement('span');
+    meta.textContent = `${fmtNum(e.time)}s${e.note ? ' · ' + e.note : ''}`;
+    li.append(e.name, meta);
+    ul.append(li);
+  }
+}
+
+function renderBand() {
+  el.band.textContent = '';
+  const items = wallEntries.length ? wallEntries.slice(0, 12) : [{ name: t('nobody') }];
+  // Twice, so the marquee loops without a seam.
+  const copies = wallEntries.length ? 2 : 1;
+  el.band.parentElement.classList.toggle('static', !wallEntries.length);
+  for (let c = 0; c < copies; c++) {
+    for (const e of items) {
+      const s = document.createElement('span');
+      if (c) s.setAttribute('aria-hidden', 'true');
+      s.append(e.name);
+      if (e.path) {
+        const sm = document.createElement('small');
+        sm.textContent = `${e.time ? fmtNum(e.time) + 's · ' : ''}${e.path}`;
+        s.append(sm);
+      }
+      el.band.append(s);
+    }
+  }
+}
+
+async function refreshWall() {
+  wallEntries = await wall.list();
+  // The newest names go on the notice board in Lost & Found.
+  if (wallEntries.length) game.setNotes(wallEntries.slice(0, 4).map((e) => e.name));
+  renderBand();
+  if (el.dlgFound.open) renderOthers();
+}
+
+$('#scratch').addEventListener('focusin', () => cancelRedirect('found')); // writing on the wall: don't whisk them away
+$('#scratch').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = $('#s-name').value;
+  const status = $('#scratch-status');
+  if (!name.trim()) { status.textContent = t('nameNeeded'); $('#s-name').focus(); return; }
+  const ok = await wall.add({ name, note: $('#s-note').value, time: store.lastTime, path });
+  if (!ok) { status.textContent = t('nameNeeded'); return; }
+  status.textContent = t('scratched');
+  $('#s-name').value = '';
+  $('#s-note').value = '';
+  await refreshWall();
+});
+
+// ---------- dialogs ----------
+$('#elsewhere').addEventListener('click', () => { el.dlgFound.close(); openSearch(); });
+$('#again-dlg').addEventListener('click', () => startRound(mode));
+el.again.addEventListener('click', () => startRound(mode));
+$('#retry').addEventListener('click', () => startRound('hide'));
+for (const d of [el.dlgFound, el.dlgSwap]) {
+  d.addEventListener('close', () => {
+    stopRedirect();
+    if (game.phase === 'over') { el.again.hidden = false; el.again.textContent = t(d === el.dlgSwap && mode === 'hide' ? 'retry' : 'playAgain'); showStart(); }
+  });
+}
+$('#open-attic').addEventListener('click', () => { el.dlgSwap.close(); openAttic(); });
+el.atticBtn.addEventListener('click', openAttic);
+
+function openAttic() {
+  for (const d of [el.dlgFound, el.dlgSwap]) if (d.open) d.close();
+  const ul = $('#attic-list');
+  ul.textContent = '';
+  const seen = new Set();
+  const list = (store.history || []).slice().reverse().filter((h) => {
+    const k = h.path + '|' + h.spot;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  $('#attic-body').textContent = (store.hasKey ? t('atticKey') + ' ' : '') + (list.length ? t('atticBody') : t('atticEmpty'));
+  for (const h of list.slice(0, 30)) {
+    const li = document.createElement('li');
+    const c = document.createElement('code');
+    c.textContent = h.path;
+    const s = document.createElement('span');
+    s.textContent = `${tr('where.' + h.spot)} · ${fmtNum(h.t)}s`;
+    li.append(c, s);
+    ul.append(li);
+  }
+  el.dlgAttic.showModal();
+}
+
