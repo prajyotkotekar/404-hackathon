@@ -236,3 +236,69 @@ function figureAt(t) {
   }
   return null; // through the gate
 
+}
+
+// The prologue (t < 0). His feet are planted exactly where the walk starts (the first frame of runner()), and
+// everything else is solved around them, so nothing slides when he stands and sets off:
+// - bent over, feet nearly together: hips dropped and pushed back, knees bent (two-bone IK to the feet), torso
+//   folded forward, hands braced just above the knees (IK for the arms too), panting: quick heaves of the back;
+// - he lifts his head to look down the road, takes one deep breath, then pushes up off his knees: legs first,
+//   the back straightens a beat later, the hands leave the knees and fall to his sides, and he steps forward
+//   onto the walk's front foot (the back foot never moves);
+// - the last frame is exactly the walk's first frame.
+const R0 = runner(0), J0 = joints(0, 0, R0.pose), H0 = GROUND - R0.y;
+const FEET0 = J0.legs.map((L) => L[2]);                 // relative to the hip, y down
+function ik2(ax, ay, tx, ty, l1, l2, flip) {            // two-bone IK: [first angle, second angle], from straight down
+  const d = Math.min(Math.hypot(tx - ax, ty - ay), (l1 + l2) * 0.999), base = Math.atan2(tx - ax, ty - ay);
+  const a = Math.acos(clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * Math.max(d, 1e-6)), -1, 1)), u = base + flip * a;
+  const ex = ax + Math.sin(u) * l1, ey = ay + Math.cos(u) * l1;
+  return [u, Math.atan2(tx - ex, ty - ey)];
+}
+// Bent-over posture: hips sit back behind the heels, back at ~45°, so the shoulders are about over the knees and
+// the arms hang nearly straight down onto them (a winded runner's rest). Rising: he presses on his thighs (hands
+// sliding up them) while the hips come forward over the feet and the back rolls up; then the hands let go and
+// swing to his sides, and he steps out. Hands move along a path and the arms are solved by IK, so they never
+// swing through odd angles.
+const HUNCH = { back: 0.18 * LEG, drop: 0.06 * LEG, lean: 0.72 }; // shoulders over the knees, arms nearly straight
+const SH_LEN = LIMB.spine - 6, ARM = LIMB.upper + LIMB.fore;
+const shoulderOf = (hx, hy, lean) => [hx + Math.sin(lean) * SH_LEN, hy - Math.cos(lean) * SH_LEN];
+const HAND0 = J0.arms.map((A) => [A[2][0] - A[0][0], A[2][1] - A[0][1]]); // standing hands, relative to the shoulder
+function tired(t) {
+  const T = t + PRO;                                       // 0 .. PRO
+  const s = clamp((T - (PRO - RISE)) / RISE);              // the stand-up, 0..1
+  const eHip = smoother(s / 0.85), eBack = smoother((s - 0.05) / 0.9), eArm = smoother((s - 0.38) / 0.5);
+  // panting, slowing down; then one deep breath just before he rises (inhale lifts the chest)
+  const pant = Math.sin(2 * Math.PI * 2.1 * T) * (1 - 0.35 * clamp(T / 1.1)) * (1 - ss((T - (PRO - RISE - 0.3)) / 0.2));
+  const deep = Math.sin(Math.PI * clamp((T - (PRO - RISE - 0.35)) / 0.45));
+  const breath = (pant * 0.6 + deep) * (1 - eHip);
+  // feet nearly together; the front one steps out to the walk's front foot once he's up
+  const F0 = [FEET0[1][0] + 0.18 * LEG, FEET0[1][1]], w = smoother((s - 0.55) / 0.45);
+  const feet = [[lerp(F0[0], FEET0[0][0], w), lerp(F0[1], FEET0[0][1], w) - 0.08 * LEG * Math.sin(Math.PI * w)], FEET0[1]];
+  const mid = (F0[0] + FEET0[1][0]) / 2;
+  const hx = lerp(mid - HUNCH.back, 0, eHip), hy = HUNCH.drop * (1 - eHip) - 1.2 * breath;
+  const lean = lerp(HUNCH.lean, R0.pose.lean, eBack) - 0.05 * breath;
+  const look = ss((T - 0.7) / 0.45);                       // lifts his head to look down the road
+  const headTilt = lerp(lerp(0.45, -0.35, look) + 0.03 * breath, R0.pose.headTilt, eBack);
+  const p = { lean, headTilt, thigh: [0, 0], shin: [0, 0], upper: [0, 0], fore: [0, 0] };
+  const knees = [];
+  for (let i = 0; i < 2; i++) {
+    const [th, sh] = ik2(hx, hy, feet[i][0], feet[i][1], LIMB.thigh, LIMB.shin, 1); // the knee points forward
+    p.thigh[i] = th; p.shin[i] = sh;
+    knees.push([hx + Math.sin(th) * LIMB.thigh, hy + Math.cos(th) * LIMB.thigh]);
+  }
+  const [sx, sy] = shoulderOf(hx, hy, lean);
+  for (let i = 0; i < 2; i++) {
+    // resting: on the kneecap with the arm locked nearly straight (where a 98.5% arm lands on the line to the knee);
+    // pressing up: sliding up the thigh, so the elbows give as he pushes
+    const dx = knees[i][0] - sx, dy = knees[i][1] - sy, dl = Math.hypot(dx, dy), reach = Math.min(dl + 3, ARM * 0.985);
+    const slide = ss(s / 0.45), ux = lerp(hx, knees[i][0], 0.68), uy = lerp(hy, knees[i][1], 0.68) - 2;
+    const gx = lerp(sx + (dx / dl) * reach, ux, slide), gy = lerp(sy + (dy / dl) * reach, uy, slide);
+    // then the hand travels from there to where it hangs when he stands
+    const tx = lerp(gx, sx + HAND0[i][0], eArm), ty = lerp(gy, sy + HAND0[i][1], eArm);
+    const [u, f] = ik2(sx, sy, tx, ty, LIMB.upper, LIMB.fore, -1); // the elbow bows back
+    const k2 = ss((eArm - 0.85) / 0.15);                   // land exactly on the walk's arms
+    p.upper[i] = lerp(u, R0.pose.upper[i], k2); p.fore[i] = lerp(f, R0.pose.fore[i], k2);
+  }
+  return { scene: 1, x: R0.x + hx, y: GROUND - H0 + hy, pose: p, rot: 0, scale: 1, alpha: 1, b: 0 };
+}
+
