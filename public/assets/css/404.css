@@ -416,3 +416,67 @@ h1 { display: flex; flex-direction: column; margin: 14px 0 16px; line-height: .8
 .redirect .link-serif { margin-left: 8px; font-size: 15px; }
 canvas.dlg-page { width: 48px; height: 56px; transform: none; filter: var(--screen); }
 
+/* ---------- the guide (tour.js) ---------- */
+.chip-guide { display: inline-flex; align-items: center; gap: 7px; }
+.chip-guide::before { content: '?'; display: grid; place-items: center; width: 18px; height: 18px; background: var(--bg); color: var(--text); font: 400 13px var(--mono); }
+.chip-guide:focus-visible::before { background: var(--text); color: var(--bg); }
+.tour-ring { position: fixed; z-index: 60; pointer-events: none; border: 2px solid var(--intense); border-radius: 0;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, .5), 0 0 18px rgba(var(--neon-rgb), .6); transition: left .3s, top .3s, width .3s, height .3s; }
+.tour-pop { position: fixed; z-index: 61; width: min(280px, calc(100vw - 24px)); padding: 11px 14px 10px; color: var(--text); background: var(--bg);
+  border: 4px double var(--text); border-radius: 0; box-shadow: 10px 8px 0 var(--shadow); cursor: auto; }
+.tour-pop.offer { width: min(320px, calc(100vw - 24px)); }
+.tour-pop.in { animation: tour-in .22s ease-out; }
+.tour-pop button { white-space: nowrap; }
+.tour-arrow { position: absolute; left: calc(var(--ax, 50%) - 6px); width: 12px; height: 12px; background: var(--bg); border: 2px solid var(--text); transform: rotate(45deg); }
+.tour-pop[data-side="below"] .tour-arrow { top: -9px; border-right: 0; border-bottom: 0; }
+.tour-pop[data-side="above"] .tour-arrow { bottom: -9px; border-left: 0; border-top: 0; }
+.tour-label { margin: 0; font: 400 13px/1.2 var(--mono); text-transform: uppercase; color: var(--bg); background: var(--text); display: inline-block; padding: 1px 6px; text-shadow: none; }
+.tour-title { margin: 6px 0 0; font: 400 17px/1.2 var(--mono); color: var(--intense); }
+.tour-text { margin: 4px 0 10px; font: 400 14px/1.45 var(--mono); color: var(--text); }
+.tour-actions { display: flex; align-items: center; gap: 8px; }
+.tour-gap { flex: 1; }
+.tour-skip { padding: 4px 0; cursor: pointer; font: 400 13px var(--mono); color: var(--muted); background: none; border: 0; text-decoration: underline; text-underline-offset: 3px; }
+.tour-skip:hover { color: var(--intense); }
+.tour-btn { padding: 6px 12px; cursor: pointer; font: 400 13px var(--mono); color: var(--bg); background: var(--text); border: 2px solid var(--text); border-radius: 0; text-shadow: none; }
+.tour-btn.ghost { color: var(--text); background: none; border-color: var(--line8); text-shadow: 0 0 .35em rgba(var(--neon-rgb), .3); }
+.tour-btn:hover { background: var(--intense); border-color: var(--intense); color: var(--bg); }
+/* While the guide points inside the game box, the start card steps aside and USE shows at full strength. */
+.tour-box .g-card { opacity: 0; pointer-events: none; }
+.tour-box .g-use:disabled { opacity: 1; }
+
+/* ---------- RECOVER: what survived on the disk ---------- */
+.recover { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 28px clamp(32px, 4vw, 64px);
+  padding: 40px clamp(16px, 4vw, 64px) 48px; border-top: 3px double var(--line8); }
+.recover h2 { font: 400 17px var(--mono); color: var(--intense); }
+.rec-intro { grid-column: 1 / -1; max-width: 70ch; color: var(--text); }
+.rec-intro .label { display: block; margin-bottom: 6px; }
+.rec-dir .cmd { color: var(--text); }
+.rec-dir .vol, .rec-dir .sum, .rec-path { color: var(--muted); }
+.rec-dir .sum { white-space: pre-wrap; }
+.rec-dir .vol { margin: 8px 0 8px 1ch; }
+.rec-path { margin: 8px 0 0; color: var(--text); }
+.rec-files { list-style: none; margin: 0 0 0 1ch; padding: 0; }
+.rec-file {
+  display: flex; width: 100%; max-width: 62ch; min-height: 34px; align-items: center; padding: 0 1ch; margin-left: -1ch;
+  font: 400 16px var(--mono); color: var(--text); text-align: left; background: none; border: 0; cursor: pointer; white-space: pre;
+}
+.rec-file:hover { color: var(--intense); }
+.rec-file:hover .f-name { text-decoration: underline; text-underline-offset: 4px; }
+.rec-file:focus-visible { background: var(--text); color: var(--bg); text-shadow: none; outline-offset: 0; }
+.rec-file .f-note { margin-left: 2ch; color: var(--muted); }
+.rec-file:focus-visible .f-note { color: var(--bg); }
+.rec-file.bad { color: var(--intense); }
+.rec-file.bad .f-note { color: inherit; }
+.rec-blink { animation: blink-text 1.06s steps(1, end) 4; }
+.rec-dir .sum { margin: 8px 0 0 1ch; }
+.rec-surface .map { display: flex; flex-wrap: wrap; width: 40ch; margin: 10px 0; font: 400 16px/1.1 var(--mono); text-shadow: none; }
+.rec-surface .map i { width: 1ch; font-style: normal; color: var(--muted-2); }
+.rec-surface .map i.read { color: var(--text); }
+.rec-surface .map i.head { color: var(--bg); background: var(--intense); }
+.rec-surface .map i.bad { color: var(--bg); background: var(--text); }
+.rec-surface p { color: var(--muted); max-width: 44ch; }
+.rec-surface .cta { margin-top: 18px; }
+.led { display: inline-block; width: 1ch; height: .6em; margin: 0 .4ch; background: var(--shadow); border: 1px solid var(--muted-2); vertical-align: .05em; }
+.led.on { background: var(--intense); box-shadow: 0 0 .5em var(--intense); }
+@media (max-width: 34rem) { .rec-file .f-time, .rec-file .f-date { display: none; } .rec-surface .map { width: 20ch; } }
+
