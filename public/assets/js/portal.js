@@ -1,5 +1,5 @@
 // Copied from portal-demo/public/portal.js (the prototype where it was designed). Edit it there, then copy it here.
-// EXCEPT one line: the thought bubble's font (look for the "prototype-3" comment) and redo it after copying.
+// EXCEPT one line: the thought bubble's font (look for the "haunted-demo" comment) and redo it after copying.
 // The portal transition: plays after a visitor says "yes, take me to the page you guessed".
 //
 // Scene 1: a stick figure walks along a crumbling road and breaks into a sprint; in one unbroken camera move
@@ -960,8 +960,8 @@ function drawThought(ctx, c, t, S, style, W, H, f) {
   if (!head) return;
   const hr = LIMB.head * ppu(c, [f.x, GROUND - f.y, 0]);                 // his head's radius on screen
   const out = ss((t - TH_OUT) / 0.45), alpha = 1 - out, lift = out * hr * 1.2;
-  // prototype-3: the thought is in the page's text-mode font (IBM MDA); portal-demo uses Instrument Serif italic.
-  const fs = clamp(hr * 1.15, H * 0.038, H * 0.06), font = `400 ${fs.toFixed(1)}px 'IBM MDA', 'Courier New', monospace`;
+  // haunted-demo: the thought is in the Seance look's serif; portal-demo uses Instrument Serif italic.
+  const fs = clamp(hr * 1.15, H * 0.038, H * 0.06), font = `italic 400 ${fs.toFixed(1)}px 'IM Fell English', Georgia, serif`;
   ctx.font = font;
   const gap = fs * 0.28, widths = THOUGHT.map((w) => ctx.measureText(w).width), tw = widths.reduce((a, b) => a + b, 0) + gap * (THOUGHT.length - 1);
   const rx = tw / 2 + fs * 1.05, ry = fs * 1.3, lobes = Math.round(rx / ry * 2.6) + 4;

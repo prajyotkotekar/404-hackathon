@@ -7,13 +7,12 @@
 import { state as store, persist } from './store.js';
 import { normalizePath, hash, personalityOf } from './seed.js';
 import { createGame, gameText, CHARACTERS, CHARACTER_IDS, drawPreview, hideSpotFor } from './game.js';
-import { playGlobe } from './globe.js';
+import { playGlobe, prepareSkull } from './globe.js';
 import { t, setLang, getLang, detectLang, fmtNum, LANGS } from './i18n.js';
 import * as sound from './sound.js';
 import { guessRoute, searchSite } from './guess.js';
 import * as wall from './guestbook.js';
 import { initTour } from './tour.js';
-import { initRecover } from './recover.js';
 
 const $ = (s) => document.querySelector(s);
 const el = {
@@ -77,6 +76,7 @@ const LEVELS = { none: 0, cold: 2, cool: 4, warm: 6, hot: 8, burning: 10 };
 
 const game = createGame(el.canvas, {
   count({ n, mode: m }) {
+    sound.dread('none', m); // the drone comes in under the count
     el.count.hidden = false;
     el.count.classList.toggle('g-small', m === 'hide');
     el.countN.textContent = fmtNum(n);
@@ -85,10 +85,12 @@ const game = createGame(el.canvas, {
   },
   go() {
     el.count.hidden = true;
+    sound.dread(heatLevel, mode);
     characterTip();
   },
   heat({ level, mode: m }) {
     heatLevel = level;
+    sound.dread(level, m); // closer = thicker drone, nearer footsteps, breathing (sound.js)
     bars.forEach((b, i) => b.classList.toggle('on', i < LEVELS[level]));
     el.meterBox.dataset.level = level;
     el.heat.textContent = level === 'none' ? '' : t((m === 'seek' ? 'm.' : 'd.') + level);
@@ -110,6 +112,7 @@ const game = createGame(el.canvas, {
     if (loud) announce(text);
   },
   end(r) {
+    sound.dreadStop();
     el.count.hidden = true;
     el.wrap.classList.remove('playing');
     toast('');
@@ -124,6 +127,7 @@ function startRound(m) {
   mode = m;
   round++;
   stopRedirect();
+  sound.dreadStop(true);
   for (const d of [el.dlgFound, el.dlgSwap]) if (d.open) d.close();
   el.start.hidden = true;
   el.again.hidden = true;
@@ -230,11 +234,17 @@ document.addEventListener('click', (e) => {
   e.preventDefault();
   go(route);
 });
-// Warm the portal up once the opening is over and the page is idle, so the first click starts it at once (not
-// during the opening: loading it there stalled the globe).
+// Warm the portal up once the opening is over, so the first click starts it at once: one frame per idle moment,
+// and never while a round is being played (it used to stall the game for ~100 ms mid-round).
 function warmPortal() {
   if (RM) return;
-  setTimeout(() => (window.requestIdleCallback || setTimeout)(() => loadPortal().then((m) => m.warm?.()).catch(() => {}), { timeout: 3000 }), 1500);
+  const idle = (f) => (window.requestIdleCallback || setTimeout)(f, { timeout: 3000 });
+  const run = (steps) => {
+    if (!steps.length) return;
+    if (game.phase === 'play' || game.phase === 'count') { setTimeout(() => run(steps), 1500); return; }
+    idle(() => { steps.shift()(); run(steps); });
+  };
+  setTimeout(() => idle(() => loadPortal().then((m) => run(m.warmSteps?.() || [])).catch(() => {})), 1500);
 }
 // Coming back here with the browser's Back button after the portal: the page may be restored as it was left
 // (vortex on, game stopped). Start it fresh instead.
@@ -395,22 +405,18 @@ function applyText() {
   applyLook();
   renderBand();
   renderCritWays();
-  rec?.apply();
   if (getLang() !== 'en') loadScriptFont(getLang());
 }
-let rec = null; // RECOVER (recover.js), started in boot()
 
-// The critical-error box's choices, DOS style: "(H)ome (B)ack (S)earch" in English, "(H) होम" etc. otherwise.
-// The brackets and the key letter are hidden from screen readers when they'd be read twice, so the name is the word.
+// The error box's ways out, in the bleeding font: just the words, "Home Back Search" (the DOS brackets are gone).
 function renderCritWays() {
-  for (const b of document.querySelectorAll('[data-crit]')) {
-    const word = t(b.dataset.crit), letter = b.textContent.match(/\(?([A-Z])\)?/)?.[1] || word[0].toUpperCase();
-    const hide = (s) => { const x = document.createElement('span'); x.setAttribute('aria-hidden', 'true'); x.textContent = s; return x; };
-    b.textContent = '';
-    if (word[0]?.toUpperCase() === letter) b.append(hide('('), word[0], hide(')'), word.slice(1));
-    else b.append(hide(`(${letter}) `), word);
-  }
+  for (const b of document.querySelectorAll('[data-crit]')) b.textContent = t(b.dataset.crit);
+  if (guess) $('#crit-guess').textContent = t('critGuess', { route: guess.path });
 }
+// "Did you mean /pricing?": the route guesser's best match, right under the ways out, so nobody has to win the game
+// to be pointed at the page they meant. Like every link to a real page, it goes through the portal.
+const critGuess = $('#crit-guess');
+if (guess) { critGuess.href = guess.path; critGuess.hidden = false; }
 $('#crit-back').hidden = false;
 $('#crit-search').hidden = false;
 $('#crit-back').addEventListener('click', () => el.back.click());
@@ -454,13 +460,14 @@ const tour = initTour({
 async function runIntro() {
   if (RM) { el.intro.classList.add('gone'); return; }
   game.pause(true); // nothing to draw under the globe, and no long tasks to stall it
-  // The dots form "404" in the text-mode card's font: make sure it has loaded (never wait more than 1.5 s).
+  // Let the page's fonts arrive first, so the page under the globe is ready when it hands over (never wait more than 1.5 s).
   // A key or tap during that wait skips the whole opening, as it would once the globe is playing.
   let skipped = false, onSkip;
   const skip = new Promise((r) => { onSkip = () => { skipped = true; r(); }; });
   addEventListener('keydown', onSkip);
   addEventListener('pointerdown', onSkip);
-  await Promise.race([document.fonts?.load("100px 'IBM MDA'").catch(() => {}), new Promise((r) => setTimeout(r, 1500)), skip]);
+  setTimeout(prepareSkull, 0); // work out the skull during the wait (globe.js)
+  await Promise.race([document.fonts?.ready, new Promise((r) => setTimeout(r, 1500)), skip]);
   removeEventListener('keydown', onSkip);
   removeEventListener('pointerdown', onSkip);
   if (skipped) {
@@ -502,6 +509,12 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => game.key(e.code, false));
 addEventListener('blur', () => ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].forEach((k) => game.key(k, false)));
 addEventListener('pointerdown', () => sound.wake(), { passive: true });
+// Every button and link knocks somewhere in the house (sound on only). Not the Sound button (it has its own knock)
+// and not the game box (the game makes its own sounds).
+addEventListener('click', (e) => {
+  const c = e.target.closest?.('button, a[href], summary, select, input[type="checkbox"]');
+  if (c && c !== el.sound && !c.closest('#stage-wrap')) sound.tap();
+}, true);
 
 document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => { sound.wake(); startRound(b.dataset.mode); }));
 el.use.addEventListener('click', () => { game.act(); el.canvas.focus({ preventScroll: true }); });
@@ -719,8 +732,7 @@ function openAttic() {
 // ---------- response headers (clues) ----------
 function renderHeaders() {
   const area = { server: 'the-server-room', lost: 'lost-and-found', office: 'the-office', hall: 'the-hallway' }[hideSpotFor(seed).area] || 'somewhere';
-  const lines = [['HTTP/1.1', '404 Not Found'], ['Content-Type:', 'text/html'], ['X-Disk:', 'ORIX, 360K, 5.25in, 1986'], ['X-Bad-Sector:', '404 (track 22, side 0, sector 9)'],
-    ['X-Seeker:', 'you'], ['X-Hiding-Spot:', 'somewhere-in-' + area], ['Retry-After:', 'never']];
+  const lines = [['HTTP/1.1', '404 Not Found'], ['Content-Type:', 'text/html'], ['X-Seeker:', 'you'], ['X-Hiding-Spot:', 'somewhere-in-' + area], ['Retry-After:', 'never']];
   el.headers.textContent = '';
   lines.forEach(([k, v], i) => {
     const b = document.createElement('b');
@@ -793,7 +805,6 @@ document.documentElement.addEventListener('pointerleave', () => { lit = false; e
 
 // ---------- go ----------
 async function boot() {
-  rec = initRecover({ t, rm: () => RM, sound });
   applyText();
   applyPower();
   renderHeaders();

@@ -3,13 +3,13 @@
 // real pages come from it and anything else gets the cached 404 (still status 404).
 // (Assets used to be stale-while-revalidate, which kept serving an old 404.css after a fix. Don't go back.)
 // Bump CACHE whenever this file's strategy changes; activate() deletes every other cache.
-const CACHE = 'orix-p3-v11';
+const CACHE = 'orix-haunt-v9';
 const PAGES = ['/', '/about', '/pricing', '/blog', '/contact'];
 const FILES = [
-  '/404.html', '/favicon.svg', '/assets/css/404.css', '/assets/css/site.css', '/assets/fonts/Web437_IBM_MDA.woff',
-  '/assets/js/main.js', '/assets/js/globe.js', '/assets/js/seed.js', '/assets/js/store.js', '/assets/js/game.js', '/assets/js/tour.js',
-  '/assets/js/i18n.js', '/assets/js/sound.js', '/assets/js/guess.js', '/assets/js/guestbook.js', '/assets/js/recover.js',
-  '/assets/js/portal.js', '/assets/js/portal-go.js', '/assets/js/arrive.js',
+  '/404.html', '/favicon.svg', '/assets/css/404.css', '/assets/css/site.css',
+  '/assets/js/main.js', '/assets/js/globe.js', '/assets/js/blood.js', '/assets/js/skull.js', '/assets/js/skull-worker.js', '/assets/js/seed.js', '/assets/js/store.js', '/assets/js/game.js', '/assets/js/tour.js',
+  '/assets/js/i18n.js', '/assets/js/sound.js', '/assets/js/guess.js', '/assets/js/guestbook.js',
+  '/assets/js/portal.js', '/assets/js/portal-go.js', '/assets/js/arrive.js', '/assets/js/haunt.js', '/assets/css/haunt.css', '/assets/css/haunt-site.css',
 ];
 
 self.addEventListener('install', (e) => {

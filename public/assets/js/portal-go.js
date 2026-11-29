@@ -20,12 +20,17 @@ function prefetch(href, as) {
 
 // Draw a few representative frames into a small canvas nobody sees, while the page is idle: the browser compiles
 // the GPU programs and the JIT warms up now, instead of in the portal's first frames.
-export function warm() {
+// Returned as one step per frame, so the caller can spread them over idle moments (all five at once was a
+// ~100 ms stall, and it used to land in the middle of a game).
+export function warmSteps() {
   const c = document.createElement('canvas'); c.width = 480; c.height = 300;
   const ctx = c.getContext('2d');
-  for (const t of [MARKS.rest + 0.5, MARKS.walk + 0.5, MARKS.behind + 0.3, MARKS.enter + 0.2, MARKS.burst + 0.5]) render(ctx, t, { ...LOOK, W: c.width, H: c.height });
-  c.width = c.height = 0;
+  const steps = [MARKS.rest + 0.5, MARKS.walk + 0.5, MARKS.behind + 0.3, MARKS.enter + 0.2, MARKS.burst + 0.5]
+    .map((t) => () => render(ctx, t, { ...LOOK, W: c.width, H: c.height }));
+  steps.push(() => { c.width = c.height = 0; });
+  return steps;
 }
+export function warm() { for (const s of warmSteps()) s(); }
 
 // route: where to go. text: { skip } label already translated. onStart: called once the overlay
 // covers the page (main.js stops the game there, so nothing else draws underneath). navigate: how to get there

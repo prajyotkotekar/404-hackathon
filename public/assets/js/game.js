@@ -505,7 +505,7 @@ const PAINT = {
   counter(m, [x, y, w, h]) {
     drop(m, x, y, w, h); block(m, x, y, w, h, 18, '#c59c6d', '#8f6a44');
     rr(m, x + w / 2 - 48, y + h - 15, 96, 12, 2); m.fillStyle = '#0e2a4a'; m.fill(); m.lineWidth = 1.5; m.strokeStyle = C.ink; m.stroke();
-    m.fillStyle = '#bfe3ff'; m.font = '11px "IBM MDA", monospace'; m.textAlign = 'center'; m.textBaseline = 'middle';
+    m.fillStyle = '#bfe3ff'; m.font = '11px "Courier Prime", "IBM Plex Mono", monospace'; m.textAlign = 'center'; m.textBaseline = 'middle';
     m.fillText('LOST & FOUND', x + w / 2, y + h - 8.5);
     circle(m, x + w - 24, y + 15, 6, '#f0c150', C.ink, 2);
     m.strokeStyle = C.ink; m.lineWidth = 2; m.beginPath(); m.moveTo(x + 22, y + 22); m.lineTo(x + 46, y + 10); m.stroke();
@@ -537,7 +537,7 @@ const PAINT = {
     const box = (bx, by, w, h) => {
       drop(m, bx, by, w, h); block(m, bx, by, w, h, 10, '#d1a467', '#b0844c');
       m.fillStyle = '#ead09a'; m.fillRect(bx + w / 2 - 3, by + 2, 6, h - 13);
-      m.fillStyle = '#7c5534'; m.font = '12px "IBM MDA", monospace'; m.textAlign = 'center'; m.textBaseline = 'middle'; m.fillText('?', bx + w - 9, by + h - 5);
+      m.fillStyle = '#7c5534'; m.font = '12px "Courier Prime", "IBM Plex Mono", monospace'; m.textAlign = 'center'; m.textBaseline = 'middle'; m.fillText('?', bx + w - 9, by + h - 5);
     };
     box(x, y + 22, 44, 50); box(x + 38, y + 30, 42, 42); box(x + 12, y, 40, 36);
   },
@@ -597,7 +597,7 @@ const PAINT = {
 function paintBoard(m, notes) {
   const x = 930, y = 48, w = 150, h = 28;
   rr(m, x, y, w, h, 2); m.fillStyle = '#b88a55'; m.fill(); m.lineWidth = 2; m.strokeStyle = C.ink; m.stroke();
-  m.font = '9px "IBM MDA", monospace'; m.textAlign = 'left'; m.textBaseline = 'middle';
+  m.font = '9px "Courier Prime", "IBM Plex Mono", monospace'; m.textAlign = 'left'; m.textBaseline = 'middle';
   notes.slice(0, 4).forEach((n, k) => {
     const nx = x + 5 + k * 36, ny = y + 4;
     m.save(); m.translate(nx + 16, ny + 10); m.rotate(((k * 7) % 5 - 2) * 0.04);
@@ -650,7 +650,7 @@ function drawPage(m, c, rm, back) {
   if (!back) {
     const look = c.face * 1.5;
     for (const px of [9, 18]) { m.beginPath(); m.ellipse(ox + px + look, oy + 14, 2, 3.2, 0, 0, 7); m.fillStyle = C.ink; m.fill(); }
-    m.fillStyle = C.iceDeep; m.font = '13px "IBM MDA", monospace'; m.textAlign = 'center'; m.textBaseline = 'middle';
+    m.fillStyle = C.iceDeep; m.font = '13px "Courier Prime", "IBM Plex Mono", monospace'; m.textAlign = 'center'; m.textBaseline = 'middle';
     m.fillText('404', ox + 14, oy + 27);
   } else {
     m.fillStyle = 'rgba(11, 22, 38, .25)'; for (let k = 0; k < 3; k++) m.fillRect(ox + 6, oy + 12 + k * 6, 16, 2);
@@ -658,7 +658,7 @@ function drawPage(m, c, rm, back) {
   m.lineJoin = 'miter';
 }
 function tag(m, x, y, text, color) {
-  m.font = '15px "IBM MDA", monospace'; m.textAlign = 'center'; m.textBaseline = 'alphabetic';
+  m.font = '15px "Courier Prime", "IBM Plex Mono", monospace'; m.textAlign = 'center'; m.textBaseline = 'alphabetic';
   m.lineWidth = 3.5; m.strokeStyle = 'rgba(3, 8, 18, .9)'; m.strokeText(text, x, y);
   m.fillStyle = color; m.fillText(text, x, y);
 }
@@ -1364,7 +1364,7 @@ export function createGame(canvas, cb = {}, opts = {}) {
   function speech(x, y, text, alpha) {
     ctx.save(); ctx.globalAlpha = Math.max(0, alpha);
     rr(ctx, x - 16, y - 14, 32, 22, 8); ctx.fillStyle = '#f6faff'; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = C.ink; ctx.stroke();
-    ctx.fillStyle = C.ink; ctx.font = '18px "IBM MDA", monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, x, y - 3);
+    ctx.fillStyle = C.ink; ctx.font = '18px "Courier Prime", "IBM Plex Mono", monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, x, y - 3);
     ctx.restore();
   }
   function exitSign() {
@@ -1372,7 +1372,7 @@ export function createGame(canvas, cb = {}, opts = {}) {
     ctx.save();
     rr(ctx, x - 20, y - 7, 40, 14, 2); ctx.fillStyle = '#04121f'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = C.ink; ctx.stroke();
     ctx.shadowColor = C.ice; ctx.shadowBlur = 10 * dpr; ctx.fillStyle = '#dff1ff';
-    ctx.font = '13px "IBM MDA", monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('EXIT →', x, y + 1);
+    ctx.font = '13px "Courier Prime", "IBM Plex Mono", monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('EXIT →', x, y + 1);
     ctx.restore();
   }
 
@@ -1424,14 +1424,25 @@ export function createGame(canvas, cb = {}, opts = {}) {
   canvas.addEventListener('pointercancel', (e) => { if (e.pointerId === stick.id) { stick.on = false; stick.vx = stick.vy = 0; } });
 
   // ----- loop -----
-  let raf = 0, last = performance.now(), onScreen = true;
-  const io = new IntersectionObserver(([en]) => { onScreen = en.isIntersecting; });
+  // The loop asks for no frames at all while the box is off screen or paused (every frame the page draws also
+  // ticks every CSS animation on it), and draws at ~30 fps while nobody is playing (the start card, a result).
+  let raf = 0, idleT = 0, last = performance.now(), onScreen = true;
+  const io = new IntersectionObserver(([en]) => { onScreen = en.isIntersecting; wakeLoop(); });
   io.observe(canvas);
+  function wakeLoop() {
+    if (raf || idleT || !onScreen || paused) return;
+    last = performance.now();
+    raf = requestAnimationFrame(frame);
+  }
   function frame(now) {
+    raf = 0;
+    if (!onScreen || paused) return; // wakeLoop() starts it again
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    if (onScreen && BW > 1 && !paused) { update(dt); render(); }
-    raf = requestAnimationFrame(frame);
+    if (BW > 1) { update(dt); render(); }
+    const busy = g.phase === 'play' || g.phase === 'count' || stick.on || keys.size || you.path;
+    if (busy) raf = requestAnimationFrame(frame);
+    else idleT = setTimeout(() => { idleT = 0; raf = requestAnimationFrame(frame); }, 26);
   }
   const ro = new ResizeObserver(() => resize());
   ro.observe(canvas);
@@ -1451,13 +1462,13 @@ export function createGame(canvas, cb = {}, opts = {}) {
     setLook(v) { look = { ...look, ...v }; },
     setNotes(list) { notes = list; if (ms) paintMapSoon(); },
     // pause(true): stop drawing (nothing to see under the opening); pause(false): catch up and carry on
-    pause(v) { paused = !!v; if (!paused && mapDirty) { mapDirty = false; paintMap(); } },
+    pause(v) { paused = !!v; if (!paused && mapDirty) { mapDirty = false; paintMap(); } wakeLoop(); },
     reset() { g.phase = 'idle'; you.hidden = false; page.hidden = true; page.light = 0; Object.assign(you, { x: 960, y: 600, path: null }); snapCam(); },
     get phase() { return g.phase; },
     get mode() { return g.mode; },
     hint() { return g.mode === 'seek' && page.spot >= 0 ? tr('room.' + SPOTS[page.spot].area) : null; },
     debug: () => ({ phase: g.phase, mode: g.mode, you: { x: you.x, y: you.y, hidden: you.hidden }, page: { x: page.x, y: page.y, hidden: page.hidden, spot: page.spot, light: page.light }, ai: ai.state, heat: g.heat, reach: g.reach }),
-    destroy() { cancelAnimationFrame(raf); io.disconnect(); ro.disconnect(); },
+    destroy() { cancelAnimationFrame(raf); clearTimeout(idleT); paused = true; io.disconnect(); ro.disconnect(); },
   };
 }
 
