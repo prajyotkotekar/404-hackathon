@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>404: ready or not</title>
+<meta name="description" content="This page isn't missing. It's hiding. Find it and it will take you where you meant to go.">
+<meta name="theme-color" content="#000000">
+<meta name="robots" content="noindex">
+<meta name="guestbook-api" content="">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/assets/fonts/Web437_IBM_MDA.woff" as="font" type="font/woff" crossorigin>
+<!-- The big 404 sign only: Tilt Neon (SIL OFL), just the glyphs 4 and 0. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tilt+Neon&text=404&display=swap">
+<link rel="stylesheet" href="/assets/css/404.css">
+<script>document.documentElement.classList.add('js')</script>
+<script type="module" src="/assets/js/main.js"></script>
+</head>
+<body class="h404">
+<div class="cursor" id="cursor" aria-hidden="true"></div>
+<a class="skip-link" href="#game" data-i18n="skipLink">Skip to the game</a>
+
+<header class="nav">
+  <a class="brand" href="/" aria-label="Orix home">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="15.5" cy="9.5" r="3.2" fill="#7cc4ff"/></svg>
+    <span>Orix</span>
+  </a>
+  <nav class="nav-links" aria-label="Site">
+    <a href="/about">About</a><a href="/pricing">Pricing</a><a href="/blog">Blog</a><a href="/contact">Contact</a>
+  </nav>
+  <div class="nav-tools">
+    <form id="search" class="search" role="search" action="/" method="get">
+      <label class="sr-only" for="q" data-i18n="searchPlaceholder">Search this site</label>
+      <input id="q" name="q" type="search" autocomplete="off" placeholder="Search this site" data-i18n-ph="searchPlaceholder">
+      <kbd aria-hidden="true">/</kbd>
+    </form>
+    <label class="sr-only" for="lang" data-i18n="language">Language</label>
+    <select id="lang" class="chip"></select>
+    <button class="chip chip-guide" id="guide-btn" type="button" data-i18n="guide">Guide</button>
+    <button class="chip" id="sound" type="button" aria-pressed="false">Sound off</button>
+    <button class="chip chip-key" id="attic-btn" type="button" hidden data-i18n="atticTitle">The attic</button>
+    <button class="pill" id="giveup" type="button"><span data-i18n="giveup">I give up</span> <span aria-hidden="true">↗</span></button>
+  </div>
+  <div id="results" class="results" hidden></div>
+</header>
+
+<main id="main" class="hero">
+  <div class="secret-spot" id="secret-spot" aria-hidden="true"><div class="secret" id="secret">
+    <span>THE PAGE IS HIDING, NOT GONE</span><span>IT HEARD YOU TYPE THE WRONG ADDRESS</span><span>READY OR NOT</span>
+    <span>IT HAS BEEN COUNTING SINCE 404</span><span>NO PEEKING</span><span>IT KNOWS WHERE YOU MEANT TO GO</span>
+    <span>CHECK BEHIND THE COPIER</span><span>YOU ARE GETTING WARMER</span><span>IT MOVES WHEN YOU LOOK AWAY</span>
+    <span>THE PAGE IS HIDING, NOT GONE</span><span>READY OR NOT</span><span>SOMEONE LEFT THEIR NAME ON THE WALL</span>
+  </div></div>
+  <section class="copy" aria-labelledby="h1">
+    <nav class="crumbs" aria-label="Breadcrumb">
+      <a href="/" data-i18n="home">Home</a><span aria-hidden="true">/</span><span data-i18n="crumbNotFound">Not found</span><span aria-hidden="true">/</span><code id="crumb-path"></code>
+    </nav>
+    <div class="crit">
+      <p class="crit-title" data-i18n="crit">Not found reading drive A:</p>
+      <p id="label" class="label"></p>
+      <h1 id="h1">
+        <span class="sr-only" data-i18n="title">404. File not found. The page is hiding somewhere on the disk.</span>
+        <span class="digits" data-text="404" aria-hidden="true">404</span>
+        <span class="hiding" aria-hidden="true" data-i18n="hiding">It's hiding.</span>
+      </h1>
+      <p id="explain" class="lede">Nothing lives at this address. On this old machine every page is a file on one floppy disk, and this one sat in sector 404, which went bad.</p>
+      <!-- The critical-error prompt's choices are the real ways out, right under the explanation (also on phones,
+           where the main buttons sit below the game). Without JavaScript only Home shows; it works anyway. -->
+      <p class="crit-ways">
+        <a class="crit-way" href="/" data-crit="home"><span aria-hidden="true">(</span>H<span aria-hidden="true">)</span>ome</a>
+        <button class="crit-way" type="button" id="crit-back" data-crit="back" hidden><span aria-hidden="true">(</span>B<span aria-hidden="true">)</span>ack</button>
+        <button class="crit-way" type="button" id="crit-search" data-crit="search" hidden><span aria-hidden="true">(</span>S<span aria-hidden="true">)</span>earch</button>
+      </p>
+    </div>
+  </section>
+
