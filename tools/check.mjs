@@ -85,3 +85,81 @@ async function open(route, { viewport = { width: 1440, height: 900 }, touch = fa
 const dbg = (page) => page.evaluate(() => window.__game.debug());
 const shot = (page, name, sel = '#stage-wrap') => page.locator(sel).screenshot({ path: path.join(SHOTS, name + '.png') }).catch(() => {});
 
+// ---------- 2. status, console, the game draws, the old room is gone ----------
+console.log('2. Real 404, no console errors, the game draws, no line over the room');
+for (const [w, h] of [[1440, 900], [390, 844]]) {
+  for (const route of ['/pricng', '/abuot-us', '/blog/old-post', '/a/b/c?x=1']) {
+    const sep = route.includes('?') ? '&' : '?';
+    const { ctx, page, errors, res } = await open(route + sep + 'test&notour', { viewport: { width: w, height: h } });
+    const tag = `${w}px ${route}`;
+    const r = await page.evaluate(() => {
+      const wrap = document.querySelector('#stage-wrap').getBoundingClientRect();
+      const top = document.querySelector('.stage-top');
+      const thin = [];
+      for (const el of [top, ...top.querySelectorAll('*')]) {
+        const b = el.getBoundingClientRect();
+        if (el !== top && b.width >= wrap.width * 0.5 && b.height > 0 && b.height <= 6) thin.push(el.className);
+        for (const p of ['::before', '::after']) {
+          const s = getComputedStyle(el, p);
+          if (s.content !== 'none' && s.display !== 'none' && parseFloat(s.width) >= wrap.width * 0.5 && parseFloat(s.height) > 0 && parseFloat(s.height) <= 6) thin.push(el.className + p);
+        }
+      }
+      const cv = document.querySelector('#game'), x = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+      let lit = 0; for (let i = 0; i < x.length; i += 400) if (x[i] + x[i + 1] + x[i + 2] > 120) lit++;
+      const old = document.querySelectorAll('.spot, .floor, .wall, #dark, #page-char, .hud-cam, .scratches').length;
+      return { thin, lit, old, over: document.documentElement.scrollWidth > innerWidth };
+    });
+    const problems = [];
+    if (res.status() !== 404) problems.push(`status ${res.status()}`);
+    if (r.old) problems.push(`${r.old} old room elements left`);
+    if (r.lit < 20) problems.push('the game canvas is blank');
+    if (r.thin.length) problems.push('line over the room: ' + r.thin.join(', '));
+    if (r.over) problems.push('sideways scroll');
+    if (errors.length) problems.push('console: ' + errors.join(' | '));
+    problems.length ? fail(`${tag}: ${problems.join('; ')}`) : pass(tag);
+    if (route === '/pricng') await shot(page, `start-${w}`);
+    await ctx.close();
+  }
+}
+
+// ---------- 3. winning: found dialog, route guess, redirect ----------
+console.log('3. Find the page: the dialog offers the guessed route and counts down');
+async function findIt(page) {
+  await page.click('.g-card [data-mode="seek"]');
+  await page.waitForFunction(() => window.__game.phase === 'play', null, { timeout: 8000 });
+  const d = await dbg(page);
+  await page.evaluate((i) => window.__game.goToSpot(i, true), d.page.spot);
+  await page.waitForSelector('#dlg-found[open]', { timeout: 25000 });
+  await page.waitForTimeout(300);
+}
+{
+  const { ctx, page, errors } = await open('/pricng?test&notour');
+  await page.click('.g-card [data-mode="seek"]');
+  await page.waitForFunction(() => window.__game.phase === 'play', null, { timeout: 8000 });
+  await page.waitForTimeout(400);
+  await shot(page, 'seek-play');
+  await page.keyboard.down('ArrowLeft'); await page.waitForTimeout(700); await page.keyboard.up('ArrowLeft');
+  const moved = await dbg(page);
+  ok(moved.you.x < 900, `arrow keys walk (x ${moved.you.x | 0})`);
+  await page.evaluate((i) => window.__game.goToSpot(i, true), moved.page.spot);
+  await page.waitForSelector('#dlg-found[open]', { timeout: 25000 });
+  await page.waitForTimeout(400);
+  await shot(page, 'found-dialog', '#dlg-found');
+  ok((await page.getAttribute('#take-me', 'href')) === '/pricing', 'found dialog links to the guessed route /pricing');
+  ok(/\/pricing/.test(await page.textContent('#found-redirect span')), 'a countdown to /pricing is showing: ' + (await page.textContent('#found-redirect span')));
+  await page.click('#found-redirect button');
+  await page.waitForTimeout(1500);
+  ok(new URL(page.url()).pathname === '/pricng' && /Staying/.test(await page.textContent('#found-redirect span')), '"Stay here" cancels the redirect');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  ok(!(await page.isHidden('#g-start')), 'closing the dialog brings back the start card');
+  ok(!errors.length, 'no console errors (seek): ' + errors.join(' | '));
+  await ctx.close();
+}
+// The way there is the portal: full screen until the vortex covers it, then /pricing, where the vortex drains away.
+const lit = (page, sel) => page.evaluate((s) => {
+  const c = document.querySelector(s); if (!c) return -1;
+  const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0;
+  for (let i = 0; i < d.length; i += 4 * 97) if (d[i] + d[i + 1] + d[i + 2] > 60) n++;
+  return n;
+}, sel);
