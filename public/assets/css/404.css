@@ -357,3 +357,62 @@ h1 { display: flex; flex-direction: column; margin: 14px 0 16px; line-height: .8
 .g-count.g-small .g-count-n { font-size: clamp(42px, 5vw, 64px); }
 .g-count-cap { font: 400 clamp(17px, 1.8vw, 24px) / 1.2 var(--mono); color: var(--intense); padding: 4px 10px; background: rgba(1, 6, 16, .75); }
 
+/* The start card: a DOS menu over the room. */
+.g-card { position: absolute; inset: 0; z-index: 5; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center;
+  background: radial-gradient(ellipse at center, rgba(1, 6, 16, .78), rgba(1, 6, 16, .95)); transition: opacity .25s; }
+.g-card-label { margin: 0; font: 400 16px var(--mono); text-transform: uppercase; color: var(--bg); background: var(--text); padding: 2px 10px; text-shadow: none; }
+.g-card-title { margin: 0; font: 400 clamp(24px, 2.6vw, 36px) / 1.1 var(--mono); color: var(--intense); }
+.g-card-modes { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; margin-top: 8px; }
+.g-big { display: grid; gap: 6px; width: min(270px, 100%); padding: 14px 16px; cursor: pointer; text-align: left; color: var(--text); background: var(--bg);
+  border: 4px double rgba(var(--feed-rgb), .7); box-shadow: 8px 8px 0 var(--shadow); transition: background-color .15s, color .15s; }
+.g-big b { font: 400 20px/1 var(--mono); text-transform: uppercase; color: var(--intense); }
+.g-big span { font: 400 14px/1.4 var(--mono); color: var(--text); }
+.g-big.suggested { border-color: var(--intense); }
+.g-big.suggested b::before { content: '\25BA '; }
+.g-big:hover, .g-big:focus-visible { background: var(--text); color: var(--bg); text-shadow: none; }
+.g-big:hover b, .g-big:focus-visible b, .g-big:hover span, .g-big:focus-visible span { color: var(--bg); }
+.g-card-keys { max-width: 56ch; margin: 4px 0 0; font: 400 13px var(--mono); color: var(--muted); }
+
+/* Offline candle mode: the power is out, so the tube's glow is off too. */
+.candle .stage-wrap { border-color: var(--line8); box-shadow: 14px 12px 0 var(--shadow), 0 0 120px rgba(255, 160, 70, .12); }
+.candle .stage-top { box-shadow: none; }
+.candle .stage-top::before { display: none; }
+
+/* ---------- the panel: modes, hard mode, characters ---------- */
+.g-controls { margin-top: 30px; padding-top: 20px; border-top: 3px double var(--line8); max-width: 48ch; }
+.g-modes { display: inline-flex; gap: 0; border: 2px solid var(--text); }
+.g-mode { padding: 9px 16px; cursor: pointer; font: 400 15px var(--mono); color: var(--text); background: none; border: 0; }
+.g-mode[aria-pressed="true"] { color: var(--bg); background: var(--text); text-shadow: none; }
+.g-mode:hover:not([aria-pressed="true"]) { background: rgba(var(--text-rgb), .16); }
+.g-mode:focus-visible { outline-offset: 2px; }
+.g-hard { display: flex; gap: 8px; align-items: center; margin-top: 12px; cursor: pointer; font: 400 14px/1.4 var(--mono); color: var(--muted); }
+/* A text-mode check box: [ ] off, a filled block when on. */
+.g-hard input { flex: none; appearance: none; -webkit-appearance: none; width: 18px; height: 18px; margin: 0; cursor: pointer;
+  background: var(--bg); border: 2px solid var(--text); border-radius: 0; }
+.g-hard input:checked { background: var(--text); box-shadow: inset 0 0 0 3px var(--bg); }
+.g-cast { margin-top: 16px; border-top: 1px solid var(--line4); border-bottom: 1px solid var(--line4); }
+.g-cast summary { display: flex; align-items: center; gap: 12px; padding: 12px 0; cursor: pointer; list-style: none; }
+.g-cast summary::-webkit-details-marker { display: none; }
+.g-cast-now { font: 400 15px var(--mono); color: var(--intense); }
+.g-cast-edit { margin-left: auto; font: 400 13px var(--mono); text-transform: uppercase; color: var(--text); }
+.g-cast-edit::after { content: ' [+]'; }
+.g-cast[open] .g-cast-edit::after { content: ' [-]'; }
+.g-cast[open] { padding-bottom: 14px; }
+.g-pick { min-width: 0; margin: 6px 0 0; padding: 0; border: 0; }
+.g-pick legend { margin-bottom: 8px; padding: 0; }
+.g-chars { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; max-width: 310px; }
+.g-char { display: grid; justify-items: center; gap: 2px; width: 100%; padding: 6px 2px 5px; cursor: pointer; font: 400 12px/1.1 var(--mono); color: var(--muted);
+  background: var(--bg-2); border: 2px solid rgba(var(--feed-rgb), .25); border-radius: 0; transition: border-color .2s, background-color .2s; }
+.g-char canvas { display: block; width: 48px; height: 56px; filter: var(--screen); }
+.g-char:hover { color: var(--text); border-color: rgba(var(--feed-rgb), .7); }
+.g-char[aria-pressed="true"] { color: var(--intense); background: rgba(var(--text-rgb), .14); border-color: var(--intense); box-shadow: 4px 4px 0 var(--shadow); }
+.g-blurb { min-height: 1.3em; margin: 8px 0 0; font: 400 14px/1.4 var(--mono); color: var(--muted); }
+.offline { margin-top: 10px; color: var(--intense); }
+.diary { margin: 28px 0 0; max-width: 40ch; user-select: text; font: 400 13px/1.4 var(--mono); color: rgba(0, 0, 0, .01); text-shadow: none; }
+.diary::selection { background: var(--text); color: var(--bg); }
+
+/* ---------- reward redirect, in the result dialogs ---------- */
+.redirect { margin: 14px 0 0; padding: 10px 12px; font: 400 14px/1.4 var(--mono); color: var(--intense); background: rgba(var(--text-rgb), .08); border-left: 4px solid var(--text); }
+.redirect .link-serif { margin-left: 8px; font-size: 15px; }
+canvas.dlg-page { width: 48px; height: 56px; transform: none; filter: var(--screen); }
+
