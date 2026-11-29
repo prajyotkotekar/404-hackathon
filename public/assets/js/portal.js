@@ -882,3 +882,120 @@ function drawBuild(ctx, c, f, S, B, { alpha = 1, ghost = false }) {
   ctx.globalAlpha = 1;
 }
 
+function drawFigure3D(ctx, c, f, S, { alpha = 1, ghost = false } = {}) {
+  if (BUILD) return drawBuild(ctx, c, f, S, BUILD, { alpha, ghost });
+  const J = joints(0, 0, f.pose), cr = Math.cos(f.rot), sr = Math.sin(f.rot), k = f.scale;
+  const w3 = ([lx, ly], z) => [f.x + (lx * cr - ly * sr) * k, GROUND - f.y - (lx * sr + ly * cr) * k, z * k];
+  const hip = w3(J.hip, 0), pu = ppu(c, hip);
+  if (camPt(c, ...hip)[2] < NEAR * 2) return;
+  const side = (i) => (i ? -1 : 1);
+  const parts = [
+    ...[0, 1].map((i) => ({ pts: [w3(J.legs[i][0], side(i) * HIPZ), w3(J.legs[i][1], side(i) * (HIPZ + 1)), w3(J.legs[i][2], side(i) * (HIPZ + 1))], id: 100 + i * 150 })),
+    ...[0, 1].map((i) => ({ pts: [w3(J.arms[i][0], side(i) * SHZ), w3(J.arms[i][1], side(i) * (SHZ + 4)), w3(J.arms[i][2], side(i) * (SHZ + 3))], id: 150 + i * 150 })),
+    { pts: [w3(J.hip, 0), w3(J.neck, 0)], id: 200, extra: [[w3(J.hip, -HIPZ), w3(J.hip, HIPZ)], [w3(J.arms[0][0], SHZ), w3(J.arms[1][0], -SHZ)]] },
+    { head: w3(J.head, 0), id: 900 },
+  ];
+  for (const p of parts) p.z = camPt(c, ...(p.head || p.pts[1] || p.pts[0]))[2];
+  parts.sort((a, b) => b.z - a.z);                                  // far side first
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const w = clamp(4.2 * k * pu, 0.8, 16), amp = ghost ? 0 : S.boil * clamp(pu * 0.9, 0.5, 2.2);
+  const col = ghost ? S.accent : S.fig, glow = ghost ? null : S.glowFig;
+  for (const p of parts) {
+    if (p.head) {
+      const [hx, hy] = P3(c, p.head) || [0, 0], r = LIMB.head * k * ppu(c, p.head);
+      ink(ctx, ring(hx, hy, r, r, 18), { id: 900, w, color: col, amp, glow, alpha, fill: ghost ? null : S.bg });
+      continue;
+    }
+    for (const run of lines(c, p.pts)) ink(ctx, run, { id: p.id, w, color: col, amp, glow, alpha });
+    for (const ex of p.extra || []) for (const run of lines(c, ex)) ink(ctx, run, { id: p.id + 7, w, color: col, amp, glow, alpha });
+  }
+}
+
+function drawSpeedLines3D(ctx, c, ts, S, f, fade) {
+  if (!f || f.b < 0.15 || fade <= 0.01) return;
+  const hgt = GROUND - f.y;
+  for (let i = 0; i < 9; i++) {
+    const y = hgt + 90 - r01(i, 40) * 150, len = (40 + r01(i, 41) * 70) * f.b, ph = frac(ts * 3 + r01(i, 42));
+    const x = f.x - 60 - ph * 160, z = n(i, 47) * 40;
+    for (const run of lines(c, [[x, y, z], [x - len, y, z]])) ink(ctx, run, { id: 9500 + i, w: clamp(2 * ppu(c, [x, y, z]), 0.6, 4), color: S.glowFx ? S.accent : S.ink, alpha: 0.6 * f.b * (1 - ph) * fade, glow: S.glowFx, lite: true });
+  }
+}
+function drawDust3D(ctx, c, ts, S) {
+  for (const s of STRIKES) {
+    const a = ts - s.st;
+    if (a < 0 || a > 0.5) continue;
+    const k = a / 0.5;
+    for (let j = 0; j < 3; j++) {
+      const p = [s.x - 10 - j * 14 - k * 26, 6 + j * 3 + k * 10, (s.side ? -1 : 1) * HIPZ], sp = P3(c, p);
+      if (!sp) continue;
+      const r = (4 + k * 10 + j * 2) * ppu(c, p), near = clamp((camPt(c, ...p)[2] - 140) / 160); // puffs right by the lens fade out
+      const w = clamp(1.8 * ppu(c, p), 0.6, 4); // big puffs (by the lens) skip the glow: a 3x-wide ring that size is costly
+      ink(ctx, ring(sp[0], sp[1], r, r * 0.8, 12), { id: 9700 + j * 20, w, color: S.glowFx ? S.accent : S.ink, amp: S.boil * 0.8, alpha: (1 - k) * 0.8 * near, glow: w < 2.5 ? S.glowFx : null, lite: true });
+    }
+  }
+}
+// Behind him at full speed: anime speed lines streaming out of the vanishing point, redrawn 12 times a second.
+function drawRush(ctx, c, S, W, H, amt) {
+  if (amt <= 0.01) return;
+  const vp = P3(c, [c.px + 1e5, 95, c.pz]) || [W / 2, H / 2], R = Math.hypot(W, H) * 0.6;
+  ctx.globalAlpha = 0.32 * amt; ctx.strokeStyle = S.glowFx ? S.accent : S.ink; ctx.lineCap = 'butt';
+  const P = new Path2D();
+  for (let i = 0; i < 34; i++) {
+    const a = i * 2.399 + n(i, BF) * 0.1, r0 = R * (0.55 + r01(i + BF * 37, 93) * 0.3);
+    P.moveTo(vp[0] + Math.cos(a) * r0, vp[1] + Math.sin(a) * r0); P.lineTo(vp[0] + Math.cos(a) * R * 1.3, vp[1] + Math.sin(a) * R * 1.3);
+  }
+  strokeW(ctx, P, Math.max(1, W / 900)); ctx.globalAlpha = 1;
+}
+
+// ---- his thought, as he stands and sets off: "Here we go again…" ----
+// A comic thought bubble: three little dots rise from his head, the cloud pops open with a springy overshoot, and
+// the words arrive one at a time, like a sigh. It rides along above his head through his first steps, then drifts
+// up and fades before the sprint. Drawn in the scene's own line style (boiling ink, chalk, or neon glow).
+const THOUGHT = ['Here', 'we', 'go', 'again…'];
+const TH_DOTS = -0.3, TH_POP = -0.08, TH_WORDS = [0.08, 0.26, 0.42, 0.64], TH_OUT = 2.0; // internal time (walk = 0)
+export const THOUGHT_TEXT = 'Here we go again…';
+function drawThought(ctx, c, t, S, style, W, H, f) {
+  if (!f || t < TH_DOTS || t > TH_OUT + 0.45) return;
+  const J = joints(0, 0, f.pose), head = P3(c, [f.x + J.head[0] * f.scale, GROUND - f.y - J.head[1] * f.scale, 0]);
+  if (!head) return;
+  const hr = LIMB.head * ppu(c, [f.x, GROUND - f.y, 0]);                 // his head's radius on screen
+  const out = ss((t - TH_OUT) / 0.45), alpha = 1 - out, lift = out * hr * 1.2;
+  // prototype-3: the thought is in the page's text-mode font (IBM MDA); portal-demo uses Instrument Serif italic.
+  const fs = clamp(hr * 1.15, H * 0.038, H * 0.06), font = `400 ${fs.toFixed(1)}px 'IBM MDA', 'Courier New', monospace`;
+  ctx.font = font;
+  const gap = fs * 0.28, widths = THOUGHT.map((w) => ctx.measureText(w).width), tw = widths.reduce((a, b) => a + b, 0) + gap * (THOUGHT.length - 1);
+  const rx = tw / 2 + fs * 1.05, ry = fs * 1.3, lobes = Math.round(rx / ry * 2.6) + 4;
+  // above his head and a little ahead of it (he faces right), kept inside the frame
+  let bx = head[0] + hr * 0.5 + rx * 0.5, by = head[1] - hr * 3.3 - ry - lift;
+  bx = clamp(bx, rx * 1.12 + 8, W - rx * 1.12 - 8); by = Math.max(by, ry * 1.15 + 8);
+  const dark = style !== 'sketch', line = style === 'neon' ? S.accent : S.fig, glow = style === 'neon' ? S.glowFig : null;
+  const w = clamp(hr * 0.16, 1.2, 4), amp = S.boil * 0.8;
+  // the dots, from just above his head toward the cloud
+  const ax = head[0] + hr * 0.75, ay = head[1] - hr * 1.25, ex = bx - rx * 0.5, ey = by + ry * 0.95;
+  [0.12, 0.45, 0.78].forEach((k, i) => {
+    const sc = easeOutBack((t - TH_DOTS - i * 0.07) / 0.2); if (sc <= 0) return;
+    const r = hr * (0.16 + 0.12 * i) * sc, x = lerp(ax, ex, k), y = lerp(ay, ey, k);
+    ink(ctx, ring(x, y, r, r, 14), { id: 9500 + i * 20, w: w * 0.85, color: line, amp: amp * 0.5, glow, alpha, close: true, fill: S.bg, lite: true });
+  });
+  // the cloud: scalloped lobes round an ellipse, popping open from its middle
+  const sc = easeOutBack((t - TH_POP) / 0.3);
+  if (sc <= 0.01) return;
+  const pts = [];
+  for (let j = 0; j <= 80; j++) {
+    const a = (j / 80) * Math.PI * 2, r = 1 + 0.15 * Math.abs(Math.sin(a * lobes / 2 + 0.4));
+    pts.push([bx + Math.cos(a) * rx * r * sc, by + Math.sin(a) * ry * r * sc]);
+  }
+  ink(ctx, pts, { id: 9600, w, color: line, amp, glow, alpha, close: true, fill: S.bg });
+  // the words, one at a time
+  ctx.save(); ctx.translate(bx, by); ctx.scale(sc, sc);
+  ctx.font = font; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillStyle = dark ? '#eef8ff' : S.ink;
+  if (style === 'neon') { ctx.shadowColor = 'rgba(70,170,255,.9)'; ctx.shadowBlur = fs * 0.35; }
+  let x = -tw / 2;
+  THOUGHT.forEach((word, i) => {
+    const k = clamp((t - TH_WORDS[i]) / 0.18);
+    if (k > 0) { ctx.globalAlpha = alpha * k; ctx.fillText(word, x, fs * 0.04 + (1 - easeOut(k)) * fs * 0.25); }
+    x += widths[i] + gap;
+  });
+  ctx.restore(); ctx.globalAlpha = 1;
+}
+
