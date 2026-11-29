@@ -157,3 +157,113 @@
   </noscript>
 </main>
 
+<!-- RECOVER: the files that survived, the operator's note, and the bad sector. Plain links without JavaScript;
+     recover.js turns each row into a button that opens the file in a window. -->
+<section class="recover" id="recover" aria-labelledby="rec-title">
+  <div class="rec-intro">
+    <span class="label" aria-hidden="true">RECOVER 1.04 <span class="led" id="led"></span></span>
+    <h2 id="rec-title" data-i18n="rec.title">What survived on the disk</h2>
+    <p id="rec-intro" data-i18n="rec.intro">This whole site lives on one floppy from 1986, one file per page. The page you asked for was in sector 404, and sector 404 is bad. Everything else reads fine: open a file, or inspect the bad sector.</p>
+  </div>
+  <div class="rec-dir">
+    <p class="cmd" aria-hidden="true">A:\&gt;DIR</p>
+    <p class="rec-path" id="rec-path" hidden></p>
+    <p class="vol">Volume in drive A is ORIX<br>Directory of A:\</p>
+    <ul class="rec-files" id="rec-files" aria-label="Files on the disk">
+      <li><a class="rec-file" href="/">INDEX    HTM</a></li>
+      <li><a class="rec-file" href="/about">ABOUT    HTM</a></li>
+      <li><a class="rec-file" href="/pricing">PRICING  HTM</a></li>
+      <li><a class="rec-file" href="/blog">BLOG     HTM</a></li>
+      <li><a class="rec-file" href="/contact">CONTACT  HTM</a></li>
+    </ul>
+    <p class="sum" id="rec-sum">       5 File(s)    404 bytes free</p>
+  </div>
+  <div class="rec-surface">
+    <h2 data-i18n="rec.surface">Disk surface</h2>
+    <div class="map" id="rec-map" aria-hidden="true"></div>
+    <p><span class="sr-only" data-i18n="rec.mapSr">80 track sides read, 1 bad: sector 404.</span><span aria-hidden="true" data-i18n="rec.mapKey">Each block is one track side. B is the bad one.</span></p>
+    <button class="cta" id="rec-inspect" type="button" hidden data-i18n="rec.inspect">Inspect sector 404</button>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="band-label">
+  <h2 id="band-label" class="label" data-i18n="bandLabel">Lost here recently</h2>
+  <div class="band-track"><div id="band" class="band-inner"></div></div>
+</section>
+
+<footer class="foot">
+  <div>
+    <p class="label" data-i18n="headers">Response headers</p>
+    <pre id="headers" class="headers" aria-label="HTTP response headers"></pre>
+  </div>
+  <div class="foot-side">
+    <p class="foot-note" data-i18n="footNote"></p>
+    <p class="foot-links"><a href="/">Home</a><a href="/about">About</a><a href="/pricing">Pricing</a><a href="/blog">Blog</a><a href="/contact">Contact</a></p>
+    <p class="foot-credit">Type: IBM MDA from <a href="https://int10h.org/oldschool-pc-fonts/">The Ultimate Oldschool PC Font Pack</a> by VileR, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</p>
+  </div>
+</footer>
+
+<div id="sr" class="sr-only" aria-live="assertive"></div>
+
+<div id="intro" class="intro" aria-hidden="true">
+  <canvas id="globe"></canvas>
+  <p class="skip-hint label" data-i18n="skip">Press any key to skip</p>
+</div>
+
+<dialog id="dlg-found" class="dlg" aria-labelledby="found-say">
+  <p class="label" id="found-time"></p>
+  <div class="dlg-head">
+    <canvas class="dlg-page" id="dlg-page" aria-hidden="true"></canvas>
+    <p id="found-say" class="speech"></p>
+  </div>
+  <div class="actions">
+    <a id="take-me" class="cta" href="/"></a>
+    <button id="elsewhere" class="cta cta-ghost" type="button" data-i18n="elsewhere"></button>
+    <button id="again-dlg" class="link-serif" type="button" data-i18n="playAgain"></button>
+  </div>
+  <p class="redirect" id="found-redirect" hidden><span></span> <button type="button" class="link-serif" data-i18n="stay">Stay here</button></p>
+  <form id="scratch" class="scratch" novalidate>
+    <h2 class="label" data-i18n="wallTitle"></h2>
+    <div class="fields">
+      <label><span data-i18n="nameLabel"></span><input id="s-name" name="name" maxlength="24" autocomplete="nickname" required></label>
+      <label><span data-i18n="noteLabel"></span><input id="s-note" name="note" maxlength="60" autocomplete="off"></label>
+      <button class="cta cta-ghost" type="submit" data-i18n="scratch"></button>
+    </div>
+    <p id="scratch-status" class="meta" role="status"></p>
+  </form>
+  <section class="others">
+    <h2 class="label" data-i18n="others"></h2>
+    <ul id="others"></ul>
+  </section>
+  <form method="dialog" class="dlg-close"><button class="link-serif" data-i18n="close"></button></form>
+</dialog>
+
+<dialog id="dlg-swap" class="dlg" aria-labelledby="swap-title">
+  <h2 id="swap-title" class="speech big"></h2>
+  <p id="swap-sub" class="speech"></p>
+  <div id="swap-key" class="swap-key" hidden aria-hidden="true"><svg viewBox="0 0 64 28" focusable="false"><circle cx="13" cy="14" r="9" fill="none" stroke="var(--accent)" stroke-width="3"/><path d="M22 14H60M51 14v8M43 14v6" stroke="var(--accent)" stroke-width="3" stroke-linecap="round"/></svg></div>
+  <div class="actions">
+    <button id="open-attic" class="cta" type="button" hidden data-i18n="openAttic"></button>
+    <button id="retry" class="cta cta-ghost" type="button" data-i18n="retry"></button>
+    <a id="swap-take" class="link-serif" href="/"></a>
+  </div>
+  <p class="redirect" id="swap-redirect" hidden><span></span> <button type="button" class="link-serif" data-i18n="stay">Stay here</button></p>
+  <form method="dialog" class="dlg-close"><button class="link-serif" data-i18n="close"></button></form>
+</dialog>
+
+<dialog id="dlg-win" class="dlg win-dlg" aria-labelledby="win-title">
+  <div class="win-bar">
+    <h2 id="win-title"></h2>
+    <button class="x" type="button" id="win-close" data-i18n="rec.close">Close (Esc)</button>
+  </div>
+  <div class="win-body" id="win-body"></div>
+</dialog>
+
+<dialog id="dlg-attic" class="dlg" aria-labelledby="attic-title">
+  <h2 id="attic-title" class="speech big" data-i18n="atticTitle"></h2>
+  <p id="attic-body" class="speech"></p>
+  <ul id="attic-list" class="attic-list"></ul>
+  <form method="dialog" class="dlg-close"><button class="link-serif" data-i18n="close"></button></form>
+</dialog>
+</body>
+</html>
