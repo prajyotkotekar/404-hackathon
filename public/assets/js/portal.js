@@ -812,3 +812,73 @@ function hull(pts) {
   for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (up.length > 1 && cross(up.at(-2), up.at(-1), q) <= 0) up.pop(); up.push(q); }
   return lo.slice(0, -1).concat(up.slice(0, -1));
 }
+const endR = (keys, at) => (typeof keys === 'number' ? keys : Array.isArray(keys) ? keys.at(at)[1] : (keys.f.at(at)[1] + keys.b.at(at)[1]) / 2);
+function drawBuild(ctx, c, f, S, B, { alpha = 1, ghost = false }) {
+  const J = joints(0, 0, f.pose), cr = Math.cos(f.rot), sr = Math.sin(f.rot), k = f.scale;
+  const w3 = ([lx, ly], z) => [f.x + (lx * cr - ly * sr) * k, GROUND - f.y - (lx * sr + ly * cr) * k, z * k];
+  const hip = w3(J.hip, 0); if (camPt(c, ...hip)[2] < NEAR * 2) return;
+  const pu = ppu(c, hip) * k, side = (i) => (i ? -1 : 1);
+  // Counter-rotation, as in a real stride: the shoulders turn with the arm swing and the hips the other way with
+  // the legs (right arm forward = right shoulder forward, left hip forward), the body twisting smoothly between.
+  // Derived from the pose itself, so it follows the walk, the sprint, the stand-up and the dive alike.
+  const yawS = B.body ? clamp(-0.1 * (f.pose.upper[0] - f.pose.upper[1]), -0.2, 0.2) : 0;
+  const yawH = B.body ? clamp(-0.06 * (f.pose.thigh[0] - f.pose.thigh[1]), -0.1, 0.1) : 0;
+  const twist = (zz, yw) => [-zz * Math.sin(yw), zz * Math.cos(yw) - zz]; // how a point zz to the side moves (forward, sideways)
+  // the figure's forward (+x of its pose) on screen, near a point: full length side-on, ~0 seen from behind
+  const fwAt = (lp, z) => { const a = P3(c, w3(lp, z)), b = P3(c, w3([lp[0] + 6, lp[1]], z)); if (!a || !b) return [0, 0]; const l = Math.hypot(b[0] - a[0], b[1] - a[1]), full = 6 * ppu(c, w3(lp, z)) * k; return l > 1e-6 ? [(b[0] - a[0]) / l * clamp(l / full), (b[1] - a[1]) / l * clamp(l / full)] : [0, 0]; };
+  const paper = S.bg === '#f6f3ea';
+  const fill = ghost ? S.accent : B.hollow ? S.bg : '#ffffff';
+  const line = B.hollow ? (paper ? S.ink : '#ffffff') : paper ? S.ink : S.bg;
+  const o = B.hollow ? clamp(2.1 * pu, 1.4, 4.5) : clamp(1.3 * pu, 1, 3.5);
+  const parts = [];
+  for (let i = 0; i < 2; i++) { // legs: thigh, shin, foot (the ankle sits above the sole)
+    const z0 = side(i) * (B.hipZ || HIPZ), [tx, tz] = twist(z0, yawH), z = z0 + tz, mv = ([x, y]) => [x + tx, y];
+    const [h, kn, ft] = J.legs[i].map(mv), fr = B.foot[1], ank = [ft[0], ft[1] - fr * 1.1];
+    const fw = fwAt(kn, z);
+    parts.push({ at: w3(kn, z), hipAt: w3(h, z), leg: true, segs: [[w3(B.body ? lerp2(h, kn, 0.12) : h, z), w3(kn, z), B.thigh, fw], [w3(kn, z), w3(ank, z), B.shin, fw], [w3([ft[0] - 3, ft[1] - fr], z), w3([ft[0] + B.foot[0], ft[1] - fr], z), fr]],
+      balls: [[w3(kn, z), endR(B.shin, 0) * 1.2], [w3(ank, z), endR(B.shin, -1) * 1.25]] });
+  }
+  for (let i = 0; i < 2; i++) { // arms: upper, forearm, fist
+    const z0 = side(i) * SHZ, [tx, tz] = twist(z0, yawS), mv = ([x, y]) => [x + tx, y];
+    const [s, e, h] = J.arms[i].map(mv), z = z0 + tz, ze = z + side(i) * 3, zh = z + side(i) * 2;
+    const fw = fwAt(e, ze);
+    const delt = B.delt ? [[w3(lerp2(s, e, 0.12), z), B.delt]] : [];                // a rounded deltoid cap on the shoulder
+    parts.push({ at: w3(e, ze), segs: [[w3(s, z), w3(e, ze), B.upper, fw], [w3(e, ze), w3(h, zh), B.fore, fw]], discs: [[w3(h, zh), B.hand], ...delt],
+      balls: [[w3(s, z), endR(B.upper, 0) * 1.15], [w3(e, ze), endR(B.fore, 0) * 1.2], [w3(h, zh), endR(B.fore, -1) * 1.3]] });
+  }
+  const neckTop = lerp2(J.neck, J.head, 0.55);
+  parts.push({ at: w3(lerp2(J.hip, J.neck, 0.5), 0), loft: B.body ? [J.hip, J.neck, B.body, (u) => lerp(yawH, yawS, ss(u / 0.86))] : null,
+    segs: B.body ? [[w3(J.neck, 0), w3(neckTop, 0), B.neck]] : [[w3(J.hip, -HIPZ * 0.9), w3(J.hip, HIPZ * 0.9), B.pelvis], [w3(J.hip, 0), w3(J.neck, 0), B.torso, fwAt(lerp2(J.hip, J.neck, 0.6), 0)], [w3(J.arms[0][0], SHZ), w3(J.arms[1][0], -SHZ), B.shoulders], [w3(J.neck, 0), w3(neckTop, 0), B.neck]],
+    balls: [[w3(J.hip, HIPZ), endR(B.thigh, 0) * 1.1], [w3(J.hip, -HIPZ), endR(B.thigh, 0) * 1.1], [w3(lerp2(J.hip, J.neck, 0.42), 0), 5.5 * 1.25]], torso: true });
+  parts.push({ at: w3(J.head, 0), head: w3(J.head, 0), neck: w3(J.neck, 0) });
+  for (const p of parts) p.z = camPt(c, ...p.at)[2];
+  const torso = parts.find((p) => p.torso), tz = camPt(c, ...w3(J.hip, 0))[2];
+  for (const p of parts) if (p.leg) p.z = camPt(c, ...p.hipAt)[2] < tz - 4 ? Math.min(p.z, torso.z - 0.01) : Math.max(p.z, torso.z + 0.01);
+  parts.sort((a, b) => b.z - a.z);                                  // far side first
+  // the head sits on the neck: always straight after the torso, so the neck's outline never cuts into it
+  const hp = parts.findIndex((p) => p.head), head = parts.splice(hp, 1)[0];
+  parts.splice(parts.findIndex((p) => p.torso) + 1, 0, head);
+  ctx.globalAlpha = alpha; ctx.lineJoin = 'bevel'; ctx.lineCap = 'butt'; // round joins cost the GPU far more, for no visible gain here
+  const paint = (P) => {
+    if (ghost) { ctx.fillStyle = fill; ctx.fill(P); return; }
+    if (S.glowFig) { ctx.strokeStyle = `rgba(${S.glowFig},.28)`; ctx.lineWidth = 2 * o + clamp(6 * pu, 3, 14); ctx.stroke(P); }
+    ctx.strokeStyle = line; ctx.lineWidth = 2 * o; ctx.stroke(P); ctx.fillStyle = fill; ctx.fill(P);
+  };
+  for (const p of parts) {
+    if (p.head) {
+      const h = P3(c, p.head), n = P3(c, p.neck); if (!h) continue;
+      const r = LIMB.head * B.head * ppu(c, p.head) * k, P = new Path2D();
+      if (B.oval && n) { const rot = Math.atan2(h[1] - n[1], h[0] - n[0]) + Math.PI / 2; P.ellipse(h[0], h[1], r * 0.82, r * 1.08, rot, 0, Math.PI * 2); }
+      else addDisc(P, h[0], h[1], r);
+      paint(P); continue;
+    }
+    const P = new Path2D();
+    if (p.loft) addLoft(P, c, w3, ...p.loft);
+    for (const [A, Bp, keys, fw] of p.segs) addSeg(P, c, A, Bp, keys, k, fw);
+    for (const [A, r] of p.discs || []) { const a = P3(c, A); if (a) addDisc(P, a[0], a[1], r * ppu(c, A) * k); }
+    paint(P);
+    if (B.balls && !ghost) for (const [A, r] of p.balls) { const a = P3(c, A); if (!a) continue; const Q = new Path2D(); addDisc(Q, a[0], a[1], r * ppu(c, A) * k); paint(Q); }
+  }
+  ctx.globalAlpha = 1;
+}
+
