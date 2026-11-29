@@ -403,3 +403,63 @@ Object.assign(en, {
   'rec.esc': 'Press Esc to go back to the directory.',
   'rec.readme': 'ORIX disk, volume 1 of 1. Written {date}.\n\nThis disk is the Orix website, one file per page.\nINDEX.HTM is the front door.\n\nOne page never made it. Its name was\n  {missing}\nI was writing it to sector 404 when the drive\nmade that noise. The sector is bad now.\nThe page got out before it went, and it has\nbeen hiding in the rooms ever since. Find it\nand it will walk you where you meant to go.\n\nEverything else is fine. Start again from A:\\.\n\n- R., night operator, 5:16p',
 });
+Object.assign(hi, {
+  crit: 'ड्राइव A पढ़ते समय नहीं मिला:',
+  'rec.title': 'डिस्क पर क्या बचा',
+  'rec.intro': 'यह पूरी साइट 1986 की एक फ़्लॉपी पर है, हर पेज एक फ़ाइल। आपका पेज सेक्टर 404 में था, और सेक्टर 404 ख़राब है। बाकी सब ठीक पढ़ा जाता है: कोई फ़ाइल खोलें, या ख़राब सेक्टर देखें।',
+  'rec.pathNotFound': 'पाथ नहीं मिला: {dir}। उसकी जगह काम करने वाली डायरेक्टरी दिखा रहे हैं।',
+  'rec.surface': 'डिस्क की सतह', 'rec.mapKey': 'हर ब्लॉक एक ट्रैक की एक साइड है। B ख़राब वाला है।', 'rec.mapSr': '80 ट्रैक साइड पढ़ी गईं, 1 ख़राब: सेक्टर 404।',
+  'rec.inspect': 'सेक्टर 404 देखें', 'rec.close': 'बंद करें (Esc)',
+  'rec.labelPage': '{file}, {title} पेज', 'rec.labelReadme': '{file}, ऑपरेटर का नोट',
+  'rec.labelBad': '{file}, आपका माँगा हुआ पेज। ख़राब सेक्टर। इसे देखें',
+  'rec.fine': '{size} बाइट। यह फ़ाइल ठीक पढ़ी जाती है।', 'rec.open': '{file} खोलें ({route})', 'rec.home': 'होम जाएँ (A:\\)',
+  'rec.reading': 'सेक्टर 404 के पहले {n} बाइट पढ़ रहे हैं।', 'rec.dumpSr': 'सेक्टर का हेक्स डंप। लगभग एक तिहाई बाइट पढ़े नहीं जा सकते।',
+  'rec.read': 'RECOVER ने नाम के {total} में से {got} अक्षर पढ़े:', 'rec.closest': 'इस डिस्क पर सबसे क़रीबी फ़ाइल {file} है।',
+  'rec.none': 'इस डिस्क पर इससे मिलती कोई फ़ाइल नहीं है।', 'rec.noneSub': 'पेज डिस्क से चला गया, पर बाकी सब ठीक है। हो सकता है वो अब भी ऊपर के कमरों में छुपा हो।',
+  'rec.esc': 'डायरेक्टरी पर लौटने के लिए Esc दबाएँ।',
+});
+Object.assign(ja, {
+  crit: 'ドライブ A の読み取り中に見つかりません:',
+  'rec.title': 'ディスクに残ったもの',
+  'rec.intro': 'このサイトはまるごと1986年のフロッピー1枚に入っています。1ページが1ファイルです。あなたのページはセクター404にあり、セクター404は壊れています。ほかはすべて読めます。ファイルを開くか、壊れたセクターを調べてください。',
+  'rec.pathNotFound': 'パスが見つかりません: {dir}。代わりに作業ディレクトリを表示します。',
+  'rec.surface': 'ディスクの表面', 'rec.mapKey': '1ブロックが1トラックの片面です。B が壊れた場所です。', 'rec.mapSr': '80面を読み取り、1か所が不良: セクター404。',
+  'rec.inspect': 'セクター404を調べる', 'rec.close': '閉じる (Esc)',
+  'rec.labelPage': '{file}、{title}ページ', 'rec.labelReadme': '{file}、オペレーターのメモ',
+  'rec.labelBad': '{file}、あなたが探したページ。不良セクター。調べる',
+  'rec.fine': '{size} バイト。このファイルは正常に読めます。', 'rec.open': '{file} を開く ({route})', 'rec.home': 'ホームへ (A:\\)',
+  'rec.reading': 'セクター404の最初の {n} バイトを読んでいます。', 'rec.dumpSr': 'セクターの16進ダンプ。約3分の1のバイトが読めません。',
+  'rec.read': 'RECOVER は名前の {total} 文字中 {got} 文字を読みました:', 'rec.closest': 'このディスクでいちばん近いファイルは {file} です。',
+  'rec.none': 'このディスクに似たファイルはありません。', 'rec.noneSub': 'ページはディスクから消えましたが、ほかは無事です。上の部屋にまだ隠れているかもしれません。',
+  'rec.esc': 'Esc でディレクトリに戻ります。',
+});
+
+const DICT = { en, hi, ja };
+const LOCALE = { en: 'en', hi: 'hi-IN-u-nu-deva', ja: 'ja-JP-u-nu-hanidec' };
+export const LANGS = [['en', 'English'], ['hi', 'हिन्दी'], ['ja', '日本語']];
+
+let lang = 'en';
+const fmtCache = {};
+
+export function detectLang() {
+  const n = (navigator.language || 'en').slice(0, 2).toLowerCase();
+  return DICT[n] ? n : 'en';
+}
+export function setLang(l) { lang = DICT[l] ? l : 'en'; }
+export function getLang() { return lang; }
+
+export function t(key, vars) {
+  let s = DICT[lang][key] ?? en[key] ?? key;
+  if (vars) for (const k in vars) s = s.split(`{${k}}`).join(String(vars[k]));
+  return s;
+}
+
+export function fmtNum(n, pad = 0) {
+  try {
+    const k = lang + pad;
+    fmtCache[k] ??= new Intl.NumberFormat(LOCALE[lang], { useGrouping: false, minimumIntegerDigits: pad || 1 });
+    return fmtCache[k].format(n);
+  } catch {
+    return String(n).padStart(pad, '0');
+  }
+}
