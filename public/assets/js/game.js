@@ -524,3 +524,91 @@ const PAINT = {
     m.save(); m.translate(x - 8, y - 4); m.rotate(-0.3); rr(m, 0, 0, 16, 20, 1); m.fillStyle = C.paper; m.fill(); m.lineWidth = 1.5; m.strokeStyle = C.ink; m.stroke(); m.restore();
     circle(m, x + 14, y + 10, 5, '#f2f2f2', C.ink, 1.5);
   },
+  cloth(m, { c: [x, y] }) {
+    drop(m, x - 44, y - 44, 88, 88); benches(m, x, y);
+    for (let k = 0; k < 20; k++) { const a = (k / 20) * Math.PI * 2; circle(m, x + Math.cos(a) * 42, y + Math.sin(a) * 42, 8, null, C.ink, 3); }
+    circle(m, x, y, 42, null, C.ink, 3);
+    for (let k = 0; k < 20; k++) { const a = (k / 20) * Math.PI * 2; circle(m, x + Math.cos(a) * 42, y + Math.sin(a) * 42, 8, '#e6edf6', null); }
+    circle(m, x, y, 42, '#e6edf6', null);
+    m.fillStyle = 'rgba(47, 120, 196, .35)';
+    for (let k = 0; k < 9; k++) { const a = k * 2.4, r = 10 + (k % 3) * 9; m.beginPath(); m.arc(x + Math.cos(a) * r, y + Math.sin(a) * r, 2.5, 0, 7); m.fill(); }
+  },
+  boxes(m, [x, y]) {
+    const box = (bx, by, w, h) => {
+      drop(m, bx, by, w, h); block(m, bx, by, w, h, 10, '#d1a467', '#b0844c');
+      m.fillStyle = '#ead09a'; m.fillRect(bx + w / 2 - 3, by + 2, 6, h - 13);
+      m.fillStyle = '#7c5534'; m.font = '12px "IBM MDA", monospace'; m.textAlign = 'center'; m.textBaseline = 'middle'; m.fillText('?', bx + w - 9, by + h - 5);
+    };
+    box(x, y + 22, 44, 50); box(x + 38, y + 30, 42, 42); box(x + 12, y, 40, 36);
+  },
+  coat(m, { c: [x, y] }) {
+    circle(m, x, y, 18, '#5b4632');
+    m.beginPath(); m.ellipse(x - 2, y - 2, 15, 11, -0.3, 0, 7); m.fillStyle = '#6e86a3'; m.fill(); m.lineWidth = 2.5; m.strokeStyle = C.ink; m.stroke();
+    circle(m, x + 7, y - 9, 7, '#2b3a4f', C.ink, 2);
+  },
+  rug(m, { c: [x, y] }) {
+    m.beginPath(); m.ellipse(x, y, 112, 70, 0, 0, 7); m.fillStyle = '#2d4a6b'; m.fill(); m.lineWidth = 3; m.strokeStyle = C.ink; m.stroke();
+    m.beginPath(); m.ellipse(x, y, 96, 56, 0, 0, 7); m.lineWidth = 3; m.strokeStyle = '#4a6f99'; m.stroke();
+  },
+  desk(m, [x, y, w, h]) {
+    drop(m, x, y, w, h); block(m, x, y, w, h, 14, '#b8895b', '#8a633e');
+    rr(m, x + w / 2 - 24, y + 3, 48, 24, 3); m.fillStyle = '#1a2230'; m.fill(); m.lineWidth = 2; m.strokeStyle = C.ink; m.stroke();
+    m.fillStyle = C.ice; m.globalAlpha = 0.9; m.fillRect(x + w / 2 - 20, y + 7, 40, 16); m.globalAlpha = 1;
+    m.fillStyle = '#0e2a4a'; m.fillRect(x + w / 2 - 16, y + 11, 22, 2); m.fillRect(x + w / 2 - 16, y + 16, 14, 2);
+    rr(m, x + 10, y + 8, 22, 26, 1); m.fillStyle = C.paper; m.fill(); m.lineWidth = 1.5; m.stroke();
+  },
+  chair(m, { c: [x, y] }) { circle(m, x, y, 14, '#2d3e55'); circle(m, x, y + 1, 8, '#3e5472', null); },
+  cabinet(m, [x, y, w, h]) {
+    drop(m, x, y, w, h); block(m, x, y, w, h, 16, '#a3aebb', '#7e8a99');
+    m.fillStyle = '#7e8a99';
+    for (let k = 1; k < 3; k++) m.fillRect(x + 3, y + ((h - 16) * k) / 3, w - 6, 2.5);
+    m.fillStyle = C.ink; for (let k = 0; k < 3; k++) m.fillRect(x + 6, y + 12 + ((h - 16) * k) / 3, 4, 10);
+  },
+  copier(m, [x, y, w, h]) {
+    rr(m, x + w - 6, y + 18, 18, 24, 2); m.fillStyle = C.paper; m.fill(); m.lineWidth = 2; m.strokeStyle = C.ink; m.stroke();
+    drop(m, x, y, w, h); block(m, x, y, w, h, 16, '#cfd8e2', '#9da9b7');
+    rr(m, x + 8, y + 7, w - 34, h - 32, 3); m.fillStyle = '#b5c1ce'; m.fill(); m.lineWidth = 2; m.stroke();
+    rr(m, x + w - 22, y + 8, 14, 10, 2); m.fillStyle = '#0e2a4a'; m.fill(); m.stroke();
+    circle(m, x + w - 15, y + 13, 2, C.ice, null);
+  },
+  plant(m, { c: [x, y] }) {
+    circle(m, x, y + 2, 15, '#8d5b3d'); circle(m, x, y + 2, 11, '#4a3224', null);
+    for (let k = 0; k < 7; k++) {
+      const a = (k / 7) * Math.PI * 2 + 0.3;
+      m.save(); m.translate(x + Math.cos(a) * 11, y + Math.sin(a) * 11 - 2); m.rotate(a);
+      m.beginPath(); m.ellipse(0, 0, 14, 6, 0, 0, 7); m.fillStyle = k % 2 ? '#3e9b5f' : '#4fb070'; m.fill(); m.lineWidth = 2; m.strokeStyle = C.ink; m.stroke();
+      m.fillStyle = '#2c7446'; m.fillRect(-10, -0.6, 20, 1.2);
+      m.restore();
+    }
+  },
+  vending(m, [x, y, w, h]) {
+    drop(m, x, y, w, h); block(m, x, y, w, h, 12, '#34485f', '#233249');
+    const cols = ['#e07a7a', '#ffd166', C.ice, '#8be3a1'];
+    for (let k = 0; k < 8; k++) { m.fillStyle = cols[k % 4]; m.fillRect(x + 6 + (k % 4) * 14, y + 4 + Math.floor(k / 4) * 7, 9, 5); }
+    m.fillStyle = 'rgba(124, 196, 255, .7)'; m.fillRect(x + 6, y + h - 9, w - 12, 5);
+  },
+  cooler(m, { c: [x, y] }) {
+    rr(m, x - 15, y - 10, 30, 28, 4); m.fillStyle = '#d4dce5'; m.fill(); m.lineWidth = 3; m.strokeStyle = C.ink; m.stroke();
+    circle(m, x, y - 2, 12, 'rgba(124, 196, 255, .85)', C.ink, 2.5);
+    m.beginPath(); m.arc(x, y - 2, 7, Math.PI * 1.1, Math.PI * 1.6); m.strokeStyle = '#fff'; m.lineWidth = 2; m.stroke();
+  },
+};
+
+function paintBoard(m, notes) {
+  const x = 930, y = 48, w = 150, h = 28;
+  rr(m, x, y, w, h, 2); m.fillStyle = '#b88a55'; m.fill(); m.lineWidth = 2; m.strokeStyle = C.ink; m.stroke();
+  m.font = '9px "IBM MDA", monospace'; m.textAlign = 'left'; m.textBaseline = 'middle';
+  notes.slice(0, 4).forEach((n, k) => {
+    const nx = x + 5 + k * 36, ny = y + 4;
+    m.save(); m.translate(nx + 16, ny + 10); m.rotate(((k * 7) % 5 - 2) * 0.04);
+    m.fillStyle = k % 2 ? '#fff4b8' : C.paper; m.fillRect(-16, -10, 32, 20);
+    m.fillStyle = '#e07a7a'; m.beginPath(); m.arc(0, -8, 1.8, 0, 7); m.fill();
+    m.fillStyle = '#1b2b44'; m.fillText(String(n).slice(0, 7), -14, 1);
+    m.restore();
+  });
+}
+
+// ---------- characters ----------
+const CURSOR = [[0, 0], [0, 30], [8, 23], [13, 34], [19, 31], [14, 21], [24, 21]];
+const PAGE = [[0, 0], [20, 0], [28, 8], [28, 36], [0, 36]];
+
