@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About · Orix</title>
+<meta name="description" content="Who made this and why.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/assets/fonts/Web437_IBM_MDA.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="/assets/css/site.css">
+<script>
+/* Arriving through the 404 page's portal? Cover the first paint in the vortex's navy, then arrive.js drains it away.
+   Again when Back restores this page from the browser's cache. */
+(function () { function arrive() { try { var r = document.documentElement, p = JSON.parse(sessionStorage.getItem('orix-portal')); if (p && Date.now() - p.start < 20000 && !matchMedia('(prefers-reduced-motion: reduce)').matches) { r.classList.add('arriving'); import('/assets/js/arrive.js').then(function (m) { m.run(); }).catch(function () { r.classList.remove('arriving'); }); setTimeout(function () { r.classList.remove('arriving'); }, 4000); } } catch (e) {} } arrive(); addEventListener('pageshow', function (e) { if (e.persisted) arrive(); }); })();
+</script>
+</head>
+<body>
+  <header class="top">
+    <a class="logo" href="/">Orix</a>
+    <nav aria-label="Main">
+      <a href="/">Home</a>
+      <a href="/about" aria-current="page">About</a>
+      <a href="/pricing">Pricing</a>
+      <a href="/blog">Blog</a>
+      <a href="/contact">Contact</a>
+    </nav>
+  </header>
+  <main>
+    <h1>About</h1>
+    <p>Orix is a team entry for the haX.baby 404 Hackathon. The brief: make the page people see when they're lost the best part of their visit.</p>
+    <p>Our answer is a game of hide and seek. The page isn't missing, it's hiding. Find it and it tells you where you were probably trying to go.</p>
+  </main>
+  <footer>
+    <p>This link is broken on purpose: <a href="/broken-link-on-purpose">/broken-link-on-purpose</a></p>
+  </footer>
+</body>
+</html>
