@@ -999,3 +999,59 @@ function drawThought(ctx, c, t, S, style, W, H, f) {
   ctx.restore(); ctx.globalAlpha = 1;
 }
 
+function renderScene1(ctx, t, S, style, W, H, f, gateHidden = false, hand = 0) {
+  const c = camAt(t, W, H), ts = tau(t);
+  drawLand(ctx, c, t, S, style, W, H);
+  const surge = t > T_TAKE ? Math.exp(-Math.abs(t - T_ENTER) * 4) : 0;
+  if (!gateHidden) drawPortal(ctx, c, ts, S, style, 1, surge, hand);
+  if (f) { // a soft shadow on the road
+    const sh = poly(c, ring(f.x, 0, 24, 13, 16).map(([x, z]) => [x, 0.8, z]));
+    ctx.globalAlpha = 0.22 * clamp(1 - (GROUND - f.y - 100) / 200); fillPoly(ctx, sh, '#000'); ctx.globalAlpha = 1;
+  }
+  drawDust3D(ctx, c, ts, S);
+  drawSpeedLines3D(ctx, c, ts, S, f, 1 - c.a);
+  if (f) {
+    const fast = (t > T_TAKE ? 1 : f.b) * (1 - c.a);                 // afterimages read side-on only
+    if (fast > 0.3) for (const [d, a] of [[0.05, 0.22], [0.1, 0.1]]) { const g = figureAt(t - d); if (g && g.scene === 1) drawFigure3D(ctx, c, g, S, { alpha: a * fast, ghost: true }); }
+    if (f.clip) { ctx.save(); const cl = poly(c, ARCH_IN); if (cl.length > 2) { ctx.beginPath(); cl.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.clip(); } }
+    drawFigure3D(ctx, c, f, S, { alpha: f.alpha });
+    if (f.clip) ctx.restore();
+  }
+  const rush = ss((t - T_ORB0 - 1.55) / 0.5) * (1 - ss((t - T_TAKE - 0.25) / 0.35)) * (f ? f.b : 0);
+  drawRush(ctx, c, S, W, H, rush);
+  drawThought(ctx, c, t, S, style, W, H, f);
+  return c;
+}
+
+// ---------- the finale: a vortex of light streaks, then the page ----------
+// As he dives through the gate, streaks of light pour out of its eye and wheel round the screen while a dark veil
+// settles over the road. A moment later the vortex unwinds and the veil clears to the page underneath.
+// Blues only, in every style. No solid disc: only streaks on the veil. Three ways to unwind (`ending`):
+//   spiral - the streaks spin faster and spiral outward off the screen; the page opens from the centre
+//   warp   - the vortex draws in, stops turning, and the streaks shoot straight out past you; the page opens fast
+//   drain  - the streaks spiral into the centre and wink out; the page closes in from the edges
+// From the burst on, the canvas is transparent wherever the veil has gone: put the destination page underneath.
+export const ENDINGS = ['spiral', 'warp', 'drain'];
+const BLUES = ['#2f8fff', '#5aa8ff', '#7cc4ff', '#a8d8ff', '#dff1ff'];
+const NP = 2600;
+const PARTS = Array.from({ length: NP }, (_, i) => {
+  const u = Math.sqrt(r01(i, 102)); // even density over the whole disc
+  return { a: r01(i, 101) * Math.PI * 2, u, col: Math.floor(r01(i, 104) * BLUES.length), sp: r01(i, 105), dl: r01(i, 106),
+    w: 2.4 + 3.2 * (1 - u), base: 0.55 + 0.45 * r01(i, 107) }; // w: turning speed (rad/s), faster near the centre
+});
+const rMax = (W, H) => Math.hypot(W, H) / 2 * 1.04;  // a circle this big covers the whole frame
+const TRAIL = 0.05;                                   // each streak is where its particle was over the last 50 ms
+
+// The vortex at time t: centre (cx, cy), radius rc, and how far it has grown (g, 0..1). It starts as the gate's
+// own opening, exactly where the camera sees it (centre on the eye, radius the opening's), and grows on one smooth
+// curve until it covers the screen, drifting to the middle as it goes: the gate's swirl becomes the vortex.
+function vortexAt(t, W, H) {
+  const R = rMax(W, H), g = smoother((t - T_V0) / GROW);
+  if (g >= 1) return { cx: W / 2, cy: H / 2, rc: R, g: 1, gate: 0 };
+  const c = camAt(t, W, H), eye = P3(c, [PX, PH, 0]) || [W / 2, H / 2], pu = ppu(c, [PX, PH, 0]), r0 = Math.min(R, pu * OPEN_R);
+  const cx = lerp(eye[0], W / 2, g), cy = lerp(eye[1], H / 2, g);
+  // gate: how far from the vortex centre the gate reaches on screen (it extends ~340 units from its eye)
+  // rc: the opening's own size (the camera flying in does the growing), topped up to full only at the very end
+  return { cx, cy, rc: lerp(r0, R, ss((g - 0.6) / 0.4)), g, gate: Math.hypot(eye[0] - cx, eye[1] - cy) + pu * 340 };
+}
+
