@@ -163,3 +163,82 @@ const lit = (page, sel) => page.evaluate((s) => {
   for (let i = 0; i < d.length; i += 4 * 97) if (d[i] + d[i + 1] + d[i + 2] > 60) n++;
   return n;
 }, sel);
+{
+  const { ctx, page, errors } = await open('/pricng?test&notour');
+  await findIt(page);
+  await page.waitForSelector('.portal-ov', { timeout: 12000 }).catch(() => {});
+  await page.waitForTimeout(1500);
+  const on = await page.evaluate(() => ({ cls: document.documentElement.classList.contains('portal-on'), game: getComputedStyle(document.querySelector('#game')).visibility }));
+  const px = await lit(page, '.portal-ov canvas');
+  await page.screenshot({ path: path.join(SHOTS, 'portal-play.png') });
+  ok(on.cls && on.game === 'hidden' && px > 20, `left alone, the countdown opens the portal full screen and it draws (lit ${px}, page under it ${on.game})`);
+  await page.waitForURL('**/pricing', { timeout: 20000, waitUntil: 'commit' }).catch(() => {});
+  ok(new URL(page.url()).pathname === '/pricing', `then it takes you to /pricing (${new URL(page.url()).pathname})`);
+  const arrived = await page.waitForSelector('.portal-arrive', { state: 'attached', timeout: 4000 }).then(() => true, () => false);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(SHOTS, 'portal-arrive.png') });
+  const gone = await page.waitForFunction(() => !document.querySelector('.portal-arrive') && !document.documentElement.classList.contains('arriving'), null, { timeout: 6000 }).then(() => true, () => false);
+  const left = await page.evaluate(() => ({ handoff: sessionStorage.getItem('orix-portal'), h1: !!document.querySelector('h1') }));
+  ok(arrived && gone && left.handoff === null && left.h1, `on /pricing the vortex drains away, then cleans up (arrived ${arrived}, removed ${gone}, handoff ${left.handoff})`);
+  ok(!errors.length, 'no console errors (portal, both pages): ' + errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { ctx, page, errors } = await open('/pricng?test&notour');
+  await findIt(page);
+  await page.click('#take-me');
+  await page.waitForSelector('.portal-ov', { timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(800);
+  const t = Date.now();
+  await page.keyboard.press('Space');
+  await page.waitForURL('**/pricing', { timeout: 5000 }).catch(() => {});
+  const quick = Date.now() - t;
+  await page.waitForTimeout(400);
+  const s = await page.evaluate(() => ({ canvas: !!document.querySelector('.portal-arrive'), arriving: document.documentElement.classList.contains('arriving'), handoff: sessionStorage.getItem('orix-portal') }));
+  ok(new URL(page.url()).pathname === '/pricing' && quick < 3000 && !s.canvas && !s.arriving && s.handoff === null, `"Take me" opens the portal; any key skips straight to /pricing (${quick} ms, no vortex there)`);
+  ok(!errors.length, 'no console errors (portal skip): ' + errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { ctx, page, errors } = await open('/pricng?test&notour', { rm: true });
+  await findIt(page);
+  const t = Date.now();
+  await page.click('#take-me');
+  await page.waitForURL('**/pricing', { timeout: 5000 }).catch(() => {});
+  const quick = Date.now() - t;
+  const s = await page.evaluate(() => ({ canvas: !!document.querySelector('.portal-arrive, .portal-ov'), arriving: document.documentElement.classList.contains('arriving') }));
+  ok(new URL(page.url()).pathname === '/pricing' && quick < 3000 && !s.canvas && !s.arriving, `reduced motion: "Take me" goes straight to /pricing, no portal (${quick} ms)`);
+  ok(!errors.length, 'no console errors (reduced motion, take me): ' + errors.join(' | '));
+  await ctx.close();
+}
+// Every other way out to a real page goes through the portal too (no route label over the animation).
+const portalTo = async (page) => {
+  const up = await page.waitForSelector('.portal-ov', { timeout: 6000 }).then(() => true, () => false);
+  await page.waitForTimeout(1000);
+  return { up, pill: up && !!(await page.$('.portal-route, .portal-ov b')), px: up ? await lit(page, '.portal-ov canvas') : 0 };
+};
+{
+  const { ctx, page, errors } = await open('/pricng?test&notour');
+  await page.click('.ctas a.cta');
+  const p = await portalTo(page);
+  await page.screenshot({ path: path.join(SHOTS, 'portal-home.png') });
+  ok(p.up && !p.pill && p.px > 20, 'the Home button opens the portal, with no route label over it');
+  await page.waitForURL((u) => u.pathname === '/', { timeout: 20000, waitUntil: 'commit' }).catch(() => {});
+  const arrived = await page.waitForSelector('.portal-arrive', { state: 'attached', timeout: 4000 }).then(() => true, () => false);
+  const gone = await page.waitForFunction(() => !document.querySelector('.portal-arrive') && !document.documentElement.classList.contains('arriving'), null, { timeout: 6000 }).then(() => true, () => false);
+  ok(new URL(page.url()).pathname === '/' && arrived && gone, `then it arrives home and the vortex drains away (arrived ${arrived}, removed ${gone})`);
+  ok(!errors.length, 'no console errors (Home through the portal): ' + errors.join(' | '));
+  await ctx.close();
+}
+for (const [what, sel, route] of [['the nav link About', 'header nav a[href="/about"]', '/about'], ['EXIT in the game box, mid-game', '#exit', '/'], ['a search result', null, '/blog']]) {
+  const { ctx, page, errors } = await open('/pricng?test&notour');
+  if (sel === '#exit') { await page.click('.g-card [data-mode="seek"]'); await page.waitForFunction(() => window.__game.phase === 'play', null, { timeout: 8000 }); }
+  if (sel) await page.click(sel);
+  else { await page.click('#search-link'); await page.fill('#q', 'blog'); await page.click('#results a[href="/blog"]'); }
+  const p = await portalTo(page);
+  await page.keyboard.press('Enter');
+  await page.waitForURL((u) => u.pathname === route, { timeout: 5000 }).catch(() => {});
+  ok(p.up && !p.pill && new URL(page.url()).pathname === route, `${what} opens the portal to ${route} (no route label), a key skips there`);
+  ok(!errors.length, `no console errors (${what}): ` + errors.join(' | '));
+  await ctx.close();
+}
