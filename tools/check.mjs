@@ -328,3 +328,90 @@ for (const [w, h, tag] of [[1440, 900, 'laptop'], [390, 844, 'phone']]) {
   await ctx.close();
 }
 
+// ---------- 6. characters, language, reduced motion ----------
+console.log('6. Characters, Hindi, reduced motion');
+{
+  const { ctx, page, errors } = await open('/pricng?test&notour', { dpr: 2 });
+  await page.click('#cast summary');
+  const ids = await page.$$eval('#pick-you .g-char', (bs) => bs.map((b) => b.dataset.id));
+  for (const id of ids) {
+    const sel = `#pick-you .g-char[data-id="${id}"]`;
+    const size = (b) => { const r = b.getBoundingClientRect(); return `${r.width}x${r.height}`; };
+    const before = await page.$eval(sel, size);
+    await page.hover(sel);
+    const r = await page.$eval(sel + ' canvas', async (cv) => {
+      const x = cv.getContext('2d'); let edge = 0, changes = 0, frames = 0, last = '';
+      const end = performance.now() + 1500;
+      while (performance.now() < end) {
+        await new Promise((res) => requestAnimationFrame(res));
+        const d = x.getImageData(0, 0, cv.width, cv.height).data, W = cv.width, H = cv.height;
+        for (let y = 0; y < H; y++) for (const xx of [0, W - 1]) if (d[(y * W + xx) * 4 + 3] > 8) edge++;
+        for (let xx = 0; xx < W; xx++) if (d[xx * 4 + 3] > 8) edge++;
+        const sig = d.filter((_, i) => i % 97 === 3).join(','); if (sig !== last) changes++; last = sig; frames++;
+      }
+      return { edge, changes, frames };
+    });
+    const after = await page.$eval(sel, size);
+    ok(r.edge === 0 && before === after && r.changes > r.frames / 2, `${id} animates on hover inside its tile (edge pixels ${r.edge}, size ${before === after ? 'unchanged' : before + ' -> ' + after})`);
+  }
+  await page.click('#pick-you .g-char[data-id="bat"]');
+  await page.screenshot({ path: path.join(SHOTS, 'panel-characters.png') });
+  await page.selectOption('#lang', 'hi');
+  await page.click('.g-card [data-mode="seek"]');
+  await page.waitForFunction(() => window.__game.phase === 'play', null, { timeout: 8000 });
+  await page.waitForTimeout(800);
+  const room = await page.textContent('#g-room');
+  ok(/[ऀ-ॿ]/.test(room), `Hindi room name in the game: ${room}`);
+  await shot(page, 'seek-hindi');
+  ok(!errors.length, 'no console errors (characters, Hindi): ' + errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { ctx, page, errors } = await open('/pricng?test&notour', { rm: true });
+  ok(!(await page.isHidden('#g-start')), 'reduced motion: no opening, the start card shows at once');
+  await page.click('.g-card [data-mode="seek"]');
+  await page.waitForFunction(() => window.__game.phase === 'play', null, { timeout: 8000 });
+  ok(!errors.length, 'no console errors (reduced motion): ' + errors.join(' | '));
+  await ctx.close();
+}
+{
+  const { ctx, page, errors } = await open('/pricng?test&notour', { viewport: { width: 390, height: 844 }, touch: true, dpr: 2 });
+  await page.tap('.g-card [data-mode="seek"]');
+  await page.waitForFunction(() => window.__game.phase === 'play', null, { timeout: 8000 });
+  await page.waitForTimeout(600);
+  await shot(page, 'phone-play');
+  const overlap = await page.evaluate(() => { const a = document.querySelector('#g-meter').getBoundingClientRect(), b = document.querySelector('#exit').getBoundingClientRect(); return a.right > b.left && a.bottom > b.top; });
+  ok(!overlap, 'phone: the meter and EXIT do not overlap');
+  ok(!errors.length, 'no console errors (phone play): ' + errors.join(' | '));
+  await ctx.close();
+}
+
+// ---------- 7. the Old Computer world ----------
+console.log('7. Old Computer: the look, the critical-error box, RECOVER');
+{
+  // The look: the card's font is loaded for the text; the big 404 is the Tilt Neon sign (only its glyphs come
+  // from Google Fonts); the game room draws in its own ice-blue colours (no filter).
+  const requests = [];
+  const { ctx, page, errors } = await open('/pricng?test&notour');
+  page.on('request', (r) => requests.push(r.url()));
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.keyboard.press('Escape');
+  const look = await page.evaluate(async () => {
+    await document.fonts.load("100px 'Tilt Neon'", '404');
+    return {
+      font: document.fonts.check("16px 'IBM MDA'"),
+      family: getComputedStyle(document.body).fontFamily,
+      neon: document.fonts.check("100px 'Tilt Neon'", '404'),
+      digits: getComputedStyle(document.querySelector('.digits')).fontFamily,
+      filter: getComputedStyle(document.querySelector('#game')).filter,
+      bg: getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),
+      text: getComputedStyle(document.documentElement).getPropertyValue('--text').trim(),
+    };
+  });
+  ok(look.font && /IBM MDA/.test(look.family), `the text-mode font is loaded and used (${look.family.split(',')[0]})`);
+  ok(look.neon && /^"?Tilt Neon/.test(look.digits), `the big 404 is the Tilt Neon sign (${look.digits.split(',')[0]})`);
+  const gf = requests.filter((u) => /fonts\.googleapis/.test(u));
+  ok(gf.length === 1 && /family=Tilt\+Neon&text=404/.test(gf[0]), `Google Fonts: one request, Tilt Neon's 4 and 0 only (${gf.length})`);
+  ok(look.bg === '#000000' && look.text === '#7cc4ff', `ice-blue phosphor on black (${look.text} on ${look.bg})`);
+  ok(look.filter === 'none', `the game room draws in its own ice-blue colours (filter: ${look.filter})`);
+
