@@ -1055,3 +1055,103 @@ function vortexAt(t, W, H) {
   return { cx, cy, rc: lerp(r0, R, ss((g - 0.6) / 0.4)), g, gate: Math.hypot(eye[0] - cx, eye[1] - cy) + pu * 340 };
 }
 
+// Particle p at time t: [x, y, alpha] relative to the vortex centre; rc is the vortex's radius at t.
+// Before the burst all endings share the same vortex; after it, each unwinds its own way. Every unwind keeps the
+// position and speed continuous at the burst, so there's no jump. It turns the same way as the gate's swirl
+// (counterclockwise on screen), so the hand-off reads as one motion.
+function streak(p, t, ending, R, v) {
+  const tb = t - T_BURST, rc = v.rc;
+  let r = p.u * rc, th = p.a + p.w * tb, al = p.base * smoother((t - T_V0 - 0.08 * p.dl) / 0.35);
+  if (v.g < 1) { // while it grows: as many streaks as the area holds at full density, and a soft rim (no bright ball)
+    al *= clamp(((0.12 + 0.96 * (rc / R) ** 1.5) - p.dl) / 0.08) * (1 - (1 - v.g) * ss((p.u - 0.6) / 0.4));
+  }
+  if (tb > 0) {
+    if (ending === 'warp') {
+      const a = Math.max(0, tb - p.dl * 0.08), x = Math.max(0, a - 0.2);
+      const pull = 0.12 * Math.sin(Math.PI * clamp(a / 0.3));            // draws in a little first...
+      r = R * (p.u * (1 - pull) + (0.15 + p.u) * (2.5 + 2.5 * p.sp) * x * x * (1 + 4 * x)); // ...then shoots out
+      th = p.a + p.w * (tb - a) + p.w * 0.18 * (1 - Math.exp(-a / 0.18)); // and stops turning: the streaks go straight
+      al *= 1 - ss((tb - 1.2) / 0.35);
+    } else if (ending === 'drain') {
+      const a = tb, D = 0.75 + 0.55 * p.u + 0.1 * p.dl, s = smoother(a / D), f = 1 - s;
+      r = p.u * R * f;
+      th += 3 * Math.log(1.06 / (f + 0.06));                              // spins faster as it falls in
+      al *= (1 - ss((s - 0.82) / 0.18)) * (0.8 + 0.4 * s);
+    } else { // spiral
+      const a = Math.max(0, tb - p.dl * 0.18);
+      r = R * (p.u * (1 + (0.9 + 1.4 * p.sp) * 1.6 * a * a) + 0.5 * a * a);
+      th += 1.2 * a * a;
+      al *= (1 - clamp((a - 0.45 - 0.35 * p.u) / 0.75)) * (1 - ss((tb - 1.3) / 0.3));
+    }
+  }
+  return [Math.cos(th) * r, -Math.sin(th) * r, al];
+}
+
+// Erase (destination-out) the veil inside radius `edge`, or outside it, with a soft edge `soft` wide.
+function eraseRound(ctx, W, H, cx, cy, edge, soft, outside) {
+  const r0 = edge - soft / 2, r1 = edge + soft / 2;
+  ctx.save(); ctx.globalCompositeOperation = 'destination-out';
+  if (r1 <= 0) { if (outside) ctx.fillRect(0, 0, W, H); ctx.restore(); return; }
+  const g = ctx.createRadialGradient(cx, cy, Math.max(0, r0), cx, cy, r1);
+  const a0 = r0 >= 0 ? 1 : r1 / soft; // the strength at the centre when the edge hasn't fully formed yet
+  if (outside) { g.addColorStop(0, `rgba(0,0,0,${1 - a0})`); g.addColorStop(1, '#000'); }
+  else { g.addColorStop(0, `rgba(0,0,0,${a0})`); g.addColorStop(1, 'rgba(0,0,0,0)'); }
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.restore();
+}
+
+// The veil: the gate's darkness spreading out with the vortex. Deep navy with a soft glow at the heart, opaque out
+// to E and fading over a wide soft edge (no hard rim anywhere); once grown, E is past the corners.
+// The veil stays inside the opening while we fly through it (the frame rushes past), then spreads past the corners.
+const veilSpread = (v) => ss((v.g - 0.55) / 0.45);
+const veilEdge = (v, R) => lerp(v.rc * 0.92, 1.3 * R, veilSpread(v)); // opaque out to here
+const veilAlpha = (t) => smoother((t - T_V0) / 0.25);
+function drawVeil(ctx, W, H, v, R, alpha) {
+  const E = veilEdge(v, R), soft = lerp(0.1, 0.35, veilSpread(v)) * E + 0.02 * R, q = E / (E + soft);
+  const g = ctx.createRadialGradient(v.cx, v.cy, 0, v.cx, v.cy, E + soft);
+  g.addColorStop(0, '#16498a'); g.addColorStop(0.07 * q, '#0b2c5c'); g.addColorStop(0.35 * q, '#05132e'); g.addColorStop(q, '#020814'); g.addColorStop(1, 'rgba(2,8,20,0)');
+  ctx.globalAlpha = alpha; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
+}
+
+function drawVortex(ctx, t, W, H, ending, v = vortexAt(t, W, H)) {
+  const R = rMax(W, H), k = R / 850, { cx, cy } = v, tb = t - T_BURST;
+  drawVeil(ctx, W, H, v, R, veilAlpha(t));
+  if (tb > 0) { // the veil clears, each ending its own way
+    if (ending === 'warp') eraseRound(ctx, W, H, cx, cy, -0.25 * R + 1.65 * R * smoother((tb - 0.22) / 0.8), 0.5 * R, false);
+    else if (ending === 'drain') eraseRound(ctx, W, H, cx, cy, (R * 1.15 + 0.2 * R) * (1 - smoother(tb / 1.45)) - 0.2 * R, 0.4 * R, true);
+    else eraseRound(ctx, W, H, cx, cy, -0.25 * R + 1.6 * R * smoother((tb - 0.05) / 1.35), 0.5 * R, false);
+  }
+  if (ending === 'warp' && tb > 0.15 && tb < 0.75) { // the jump to warp: a cold flash from the heart
+    const f = (tb - 0.15) / 0.6, rr = R * (0.15 + 0.6 * easeOut(f));
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, rr);
+    g.addColorStop(0, 'rgba(234,246,255,.85)'); g.addColorStop(0.3, 'rgba(124,196,255,.35)'); g.addColorStop(1, 'rgba(124,196,255,0)');
+    ctx.globalAlpha = Math.sin(Math.PI * f) ** 2; ctx.fillStyle = g; ctx.fillRect(cx - rr, cy - rr, rr * 2, rr * 2); ctx.globalAlpha = 1;
+  }
+  // The streaks, sorted by colour and alpha band so style changes stay few. Each streak is its own stroke with flat
+  // ends: Chrome draws a lone straight segment as a quick GPU quad, while one path holding hundreds of scattered
+  // segments (or round caps) is rasterised in software over the whole screen, which halved the frame rate.
+  const BANDS = 5, B = BLUES.map(() => Array.from({ length: BANDS }, () => []));
+  const trail = ending === 'warp' ? TRAIL * (1 + 1.6 * ss((tb - 0.2) / 0.3)) : TRAIL; // warp: the streaks stretch
+  const tp = Math.max(T_V0, t - trail), vp = vortexAt(tp, W, H);                  // the vortex a moment ago
+  for (const p of PARTS) {
+    const q = streak(p, t, ending, R, v); if (q[2] < 0.04) continue;
+    const o = streak(p, tp, ending, R, vp);
+    B[p.col][Math.min(BANDS - 1, Math.floor(Math.min(1, q[2]) * BANDS))].push(vp.cx + o[0], vp.cy + o[1], cx + q[0], cy + q[1]);
+  }
+  ctx.lineCap = 'butt';
+  for (let c = 0; c < BLUES.length; c++) {
+    ctx.strokeStyle = BLUES[c]; ctx.lineWidth = (2 + 0.15 * c) * k;
+    for (let band = 0; band < BANDS; band++) {
+      const L = B[c][band]; if (!L.length) continue;
+      ctx.globalAlpha = (band + 0.5) / BANDS;
+      for (let i = 0; i < L.length; i += 4) { ctx.beginPath(); ctx.moveTo(L[i], L[i + 1]); ctx.lineTo(L[i + 2] + 0.01, L[i + 3]); ctx.stroke(); }
+    }
+  }
+  ctx.globalAlpha = 1;
+  if (ending === 'drain' && tb > 1.05 && tb < 1.55) { // all of it gone down a pinhole: a last spark
+    const f = clamp((tb - 1.05) / 0.5), rr = R * 0.07 * Math.sin(Math.PI * f) + 0.5;
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, rr);
+    g.addColorStop(0, '#f4faff'); g.addColorStop(0.35, 'rgba(124,196,255,.7)'); g.addColorStop(1, 'rgba(124,196,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(cx - rr, cy - rr, rr * 2, rr * 2);
+  }
+}
+
