@@ -86,3 +86,104 @@ export function playGlobe(canvas) {
       return G;
     }
 
+    // "404" targets from an offscreen canvas that is never shown.
+    let textTargets = [];
+    const off = document.createElement('canvas');
+    const offCtx = off.getContext('2d', { willReadFrequently: true });
+    function computeTextTargets() {
+      const T = CONFIG.text;
+      off.width = Math.max(1, Math.floor(W));
+      off.height = Math.max(1, Math.floor(H));
+      offCtx.clearRect(0, 0, off.width, off.height);
+      offCtx.font = T.font.replace('{size}', 100);
+      const w100 = offCtx.measureText(T.value).width || 1;
+      const size = Math.max(24, Math.min((100 * W * T.widthFill) / w100, H * T.heightFill));
+      offCtx.font = T.font.replace('{size}', size.toFixed(1));
+      offCtx.fillStyle = '#fff';
+      offCtx.textAlign = 'center';
+      offCtx.textBaseline = 'middle';
+      offCtx.fillText(T.value, cx, cy);
+      const ow = off.width, oh = off.height, data = offCtx.getImageData(0, 0, ow, oh).data;
+      off.width = off.height = 1; // read once; don't keep a screen-sized software canvas around
+      let spacing = T.spacing;
+      let pts;
+      do {
+        pts = [];
+        const half = spacing / 2;
+        for (let y = half; y < oh; y += spacing) {
+          const row = Math.floor(y) * ow;
+          for (let x = half; x < ow; x += spacing) {
+            if (data[(row + Math.floor(x)) * 4 + 3] > T.alphaThreshold) pts.push({ x, y });
+          }
+        }
+        spacing += 0.5;
+      } while (pts.length > N && spacing < 40);
+      textTargets = pts;
+    }
+
+    function assignTextTargets() {
+      const order = particles.map((_, i) => i);
+      for (let i = order.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [order[i], order[j]] = [order[j], order[i]];
+      }
+      particles.forEach((p) => { p.target = -1; });
+      textTargets.forEach((_, ti) => { particles[order[ti]].target = ti; });
+      for (const p of particles) {
+        if (p.target >= 0) {
+          const t = textTargets[p.target];
+          p.tx = t.x; p.ty = t.y; p.ta = p.base; p.ts = CONFIG.dotRadius;
+        } else {
+          p.tx = p.x; p.ty = p.y; p.ta = 0; p.ts = p.s;
+        }
+      }
+    }
+
+    // The globe bursts outward and fills the whole window, corners included. Targets are an even, jittered spread
+    // over the screen plus a little past every edge (so there's no border line), and each dot gets the target in
+    // its own direction: dots and targets are both sorted by angle around the centre, cut into the same thin
+    // slices, and paired inner-to-inner, outer-to-outer within each slice. So the globe expands like a shell
+    // instead of dots criss-crossing to random places.
+    function setScatterTargets() {
+      const S = CONFIG.scatter;
+      const ox = W * S.overscan, oy = H * S.overscan;
+      const x0 = -ox, y0 = -oy, w = W + 2 * ox, h = H + 2 * oy;
+      const cols = Math.max(1, Math.round(Math.sqrt((N * w) / h))), rows = Math.ceil(N / cols);
+      const cw = w / cols, ch = h / rows;
+      const cells = [];
+      for (let i = 0; i < cols * rows; i++) cells.push(i);
+      for (let i = cells.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [cells[i], cells[j]] = [cells[j], cells[i]]; }
+      const polar = (x, y) => ({ x, y, a: Math.atan2(y - cy, x - cx), r: Math.hypot(x - cx, y - cy) });
+      const pts = [];
+      for (let k = 0; k < N; k++) {
+        const c = cells[k % cells.length];
+        pts.push(polar(x0 + ((c % cols) + Math.random()) * cw, y0 + (Math.floor(c / cols) + Math.random()) * ch));
+      }
+      const dots = particles.map((p) => ({ p, ...polar(p.x, p.y) }));
+      const byAngle = (u, v) => u.a - v.a, byRadius = (u, v) => u.r - v.r;
+      pts.sort(byAngle); dots.sort(byAngle);
+      const slice = Math.max(1, Math.round(N / S.slices));
+      for (let s = 0; s < N; s += slice) {
+        const ds = dots.slice(s, s + slice).sort(byRadius), ps = pts.slice(s, s + slice).sort(byRadius);
+        ds.forEach((d, i) => {
+          const q = ps[i], p = d.p;
+          p.tx = q.x; p.ty = q.y;
+          p.ta = p.base * 0.85;
+          p.ts = CONFIG.dotRadius * rand(S.sizeMin, S.sizeMax);
+        });
+      }
+    }
+
+    const NEXT = { birth: 'toGlobe', toGlobe: 'globe', globe: 'scatter', scatter: 'form', form: 'handoff', handoff: 'done' };
+    let phase = 'birth', phaseStart = 0, clock = 0, last = 0, raf = 0, finished = false;
+    // As "404" holds, the dots warm from their own colour into the page's accent colour.
+    const base = CONFIG.colors.dot.split(',').map(Number);
+    let accent = base.slice();
+
+    function captureFrom(stagger) {
+      for (const p of particles) {
+        p.fx = p.x; p.fy = p.y; p.fa = p.a; p.fs = p.s;
+        p.delay = stagger ? Math.random() * CONFIG.timing.stagger : 0;
+      }
+    }
+
