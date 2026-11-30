@@ -25,6 +25,10 @@ export function createBlood() {
 
   // how far the pool hangs down at x, right now (pours in, throbs, and sags under a heavy bead)
   const edgeAt = (x) => edge[Math.max(0, Math.min(edge.length - 1, Math.round(x / step)))] * mul;
+  // a bead moving down this fast is pulled this long (0 round .. 1 fully stretched); a drop starts with the same
+  const stretchOf = (vel) => Math.max(0, Math.min(1, (vel || 0) / (170 * u)));
+  // one shape for a hanging bead and a falling drop, so letting go never changes it: w = wobble, e = stretch
+  const blob = (ctx, x, y, r, w, e) => { ctx.beginPath(); ctx.ellipse(x, y, r * (1 + w) * (1 - 0.12 * e), r * (1 - w) * 1.08 * (1 + 0.24 * e), 0, 0, Math.PI * 2); ctx.fill(); };
 
   function layout(ctx, w, h) {
     const first = !W;
@@ -102,12 +106,15 @@ export function createBlood() {
 
   function release(a) {
     const top = edgeAt(a.x), x2 = a.x + a.bend * a.len, y = top + a.len;
-    drops.push({ x: x2, y: y + a.bead * 0.3, r: a.bead * 0.95, vy: 30 * u, big: a.gush });
-    // the thread snaps: a droplet or two break off behind the drop
+    // The drop leaves exactly where the bead was, the same size, already moving as fast as the bead was stretching:
+    // no jump, no stop-then-fall. It keeps a little of the bead's stretch and wobbles round as it falls (age).
+    const v = Math.max(24 * u, a.vel || 0);
+    drops.push({ x: x2, y, r: a.bead, vy: v, big: a.gush, age: 0, st0: stretchOf(a.vel) });
+    // the thread snaps: a droplet or two break off behind the drop, slower, so they trail it
     const sats = a.gush ? 3 : 1 + (Math.random() < 0.5 ? 1 : 0);
-    for (let s = 0; s < sats; s++) drops.push({ x: x2 + rnd(-0.6, 0.6), y: y - a.bead * (0.8 + s * 0.9), r: a.bead * rnd(0.2, 0.34), vy: 10 * u, sat: true });
-    a.sqv -= 7; // what's left wobbles
-    a.bead = 0; a.t = 0;
+    for (let s = 0; s < sats; s++) drops.push({ x: x2 + rnd(-0.6, 0.6), y: y - a.bead * (1 + s * 0.9), r: a.bead * rnd(0.2, 0.34), vy: v * rnd(0.3, 0.55), sat: true, age: 0 });
+    a.sqv -= 2.2; // what's left wobbles
+    a.bead = 0; a.t = 0; a.vel = 0;
     if (a.gush) { a.gush = false; a.r = a.r0; }
     if (a.run) { a.state = 'wait'; a.wait = rnd(1.2, 3.4); }
     else { a.state = 'retract'; a.from = a.len; a.dur = rnd(0.45, 0.7); }
@@ -139,8 +146,12 @@ export function createBlood() {
     }
     for (const a of anchors) {
       a.t += dt;
-      // the bead's wobble: a damped spring
-      a.sqv += (-90 * a.sq - 7 * a.sqv) * dt; a.sq += a.sqv * dt * 0.02;
+      const len0 = a.len;
+      // the bead's wobble: a damped spring, about 5 Hz, a few swings to rest (small steps keep it steady on a slow frame)
+      for (let s = dt; s > 1e-6; s -= 1 / 240) {
+        const h = Math.min(s, 1 / 240);
+        a.sqv += (-1000 * a.sq - 13 * a.sqv) * h; a.sq += a.sqv * h;
+      }
       if (a.state === 'wait') {
         if (a.t >= a.wait && clock > 0.9) { a.state = 'swell'; a.t = 0; a.dur = a.gush ? rnd(0.5, 0.8) : rnd(1.2, 2.4); }
       } else if (a.state === 'swell') {
@@ -149,22 +160,28 @@ export function createBlood() {
         if (!a.run || a.len < a.maxLen) a.len = Math.max(a.len, a.r * 1.5 * k);
         if (k >= 1) {
           a.state = 'creep'; a.t = 0; a.from = a.len;
-          a.dur = a.run && a.len < a.maxLen ? rnd(4, 9) : a.gush ? rnd(0.25, 0.4) : rnd(0.55, 1.1);
-          a.sqv += 3;
+          a.crawl = a.run && a.len < a.maxLen;
+          a.dur = a.crawl ? rnd(4, 9) : a.gush ? rnd(0.3, 0.45) : rnd(0.7, 1.3);
+          a.sqv += 0.9;
         }
       } else if (a.state === 'creep') {
-        const k = Math.min(1, a.t / a.dur);
-        a.len = a.from + ((a.gush ? a.maxLen * 1.6 : a.maxLen) - a.from) * easeOut(k);
+        const k = Math.min(1, a.t / a.dur), to = a.gush ? a.maxLen * 1.6 : a.maxLen;
+        // A drip doesn't slow down before it falls: the bead sags, the neck thins and it goes faster and faster until
+        // it lets go (k², so it leaves at full speed). A long run crawls down the wall evenly instead.
+        a.len = a.from + (to - a.from) * (a.crawl ? k * k * (3 - 2 * k) : k * k);
         if (k >= 1) release(a);
       } else if (a.state === 'retract') {
+        // what's left of the thread springs back into the pool: quick, then settles
         const k = Math.min(1, a.t / a.dur);
         a.len = Math.max(0, a.from * (1 - easeOutBack(k)));
         if (k >= 1) { a.state = 'wait'; a.t = 0; a.len = 0; a.wait = rnd(0.9, 4); }
       }
+      if (a.state !== 'retract') a.vel = dt > 0 ? (a.len - len0) / dt : 0; // how fast the bead is moving down
     }
     const g = 1500 * u, floor = H - 2;
     for (const d of drops) {
-      d.vy += g * dt; d.y += d.vy * dt;
+      d.age += dt;
+      d.y += (d.vy + g * dt * 0.5) * dt; d.vy += g * dt; // exact for constant gravity, so it falls the same at any frame rate
       if (d.y + d.r >= floor && !d.dead) { d.dead = true; if (!d.sat || d.r > 2 * u) splash(d.x, d.r, d.big); }
     }
     drops = drops.filter((d) => !d.dead);
@@ -201,7 +218,7 @@ export function createBlood() {
       ctx.closePath();
       ctx.fill();
       const sq = Math.max(-0.25, Math.min(0.25, a.sq));
-      oval(x2, tip, b * (1 + sq), b * (1 - sq) * 1.08);
+      blob(ctx, x2, tip, b, sq, a.state === 'creep' ? stretchOf(a.vel) : 0);
     }
     for (const s of specks) oval(s.x, s.y, s.r, s.r);
     for (const p of puddles) if (p.ww >= 0.5) oval(p.x, H + 1, p.ww, p.h); // its lower half is below the screen
@@ -221,7 +238,10 @@ export function createBlood() {
       ctx.closePath();
       ctx.fill();
       ctx.fillStyle = RED;
-      oval(d.x, d.y, r * (1 - 0.12 * s), r * (1 + 0.08 * s));
+      // leaves as stretched as the bead was, pulls round, wobbling a few times as it settles (surface tension)
+      const e = Math.max((d.st0 || 0) * Math.exp(-d.age * 7), s * 0.7);
+      const w = d.sat ? 0 : 0.11 * Math.exp(-d.age * 5) * Math.sin(d.age * 38);
+      blob(ctx, d.x, d.y, r, w, e);
     }
 
     // ---- wet: light down the left of each neck (the pool's lip and sheen are in its image): thin rectangles ----

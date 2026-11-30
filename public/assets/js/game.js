@@ -1240,7 +1240,17 @@ export function createGame(canvas, cb = {}, opts = {}) {
       g.elapsed += dt;
       if (g.mode === 'seek') hiderUpdate(dt);
       else {
+        const px = page.x, py = page.y;
         seekerUpdate(dt);
+        // its footsteps, one per stride as it really walks: louder and drier the closer it is, on the side it's on
+        if (g.phase === 'play') {
+          g.hunterWalk = (g.hunterWalk || 0) + Math.hypot(page.x - px, page.y - py);
+          if (g.hunterWalk >= 46) {
+            g.hunterWalk = 0;
+            const d = dist(page, you);
+            if (d < 900) sound.hunterStep(1 - d / 900, (page.x - you.x) / 420);
+          }
+        }
         g.left -= dt;
         const L = Math.max(0, Math.ceil(g.left));
         if (L !== g.lastLeft) { g.lastLeft = L; emit('timer', { left: L, total: HUNT_SECONDS }); }

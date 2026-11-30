@@ -3,7 +3,7 @@
 // real pages come from it and anything else gets the cached 404 (still status 404).
 // (Assets used to be stale-while-revalidate, which kept serving an old 404.css after a fix. Don't go back.)
 // Bump CACHE whenever this file's strategy changes; activate() deletes every other cache.
-const CACHE = 'orix-haunt-v12';
+const CACHE = 'orix-haunt-v13';
 const PAGES = ['/', '/about', '/pricing', '/blog', '/contact'];
 const FILES = [
   '/404.html', '/favicon.svg', '/assets/css/404.css', '/assets/css/site.css',

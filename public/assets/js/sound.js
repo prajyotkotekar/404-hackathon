@@ -41,9 +41,9 @@ function ensure() {
   return ctx;
 }
 
-// Send a voice to the speakers, and some of it to the hall.
-function out(node, send = 0.3) {
-  node.connect(master);
+// Send a voice to the speakers (or to dest, e.g. a panner on its way there), and some of it to the hall.
+function out(node, send = 0.3, dest = master) {
+  node.connect(dest);
   if (send > 0) { const s = ctx.createGain(); s.gain.value = send; node.connect(s).connect(verb); }
 }
 
@@ -64,7 +64,7 @@ if (typeof document !== 'undefined') document.addEventListener('visibilitychange
 });
 
 // ---------- building blocks ----------
-function tone(freq, dur, { type = 'sine', vol = 0.3, when = 0, to, attack = 0.008, send = 0.25, detune = 0 } = {}) {
+function tone(freq, dur, { type = 'sine', vol = 0.3, when = 0, to, attack = 0.008, send = 0.25, detune = 0, dest } = {}) {
   const c = ensure();
   if (!c) return;
   const now = c.currentTime + when;
@@ -75,11 +75,11 @@ function tone(freq, dur, { type = 'sine', vol = 0.3, when = 0, to, attack = 0.00
   g.gain.setValueAtTime(0.001, now);
   g.gain.exponentialRampToValueAtTime(Math.min(vol, 0.8), now + attack);
   g.gain.exponentialRampToValueAtTime(0.001, now + dur);
-  o.connect(g); out(g, send);
+  o.connect(g); out(g, send, dest);
   o.start(now); o.stop(now + dur + 0.05);
 }
 
-function noise(dur, { type = 'bandpass', freq = 1000, to, q = 1, vol = 0.2, when = 0, attack = 0.004, send = 0.25 } = {}) {
+function noise(dur, { type = 'bandpass', freq = 1000, to, q = 1, vol = 0.2, when = 0, attack = 0.004, send = 0.25, dest } = {}) {
   const c = ensure();
   if (!c) return;
   const now = c.currentTime + when;
@@ -91,8 +91,16 @@ function noise(dur, { type = 'bandpass', freq = 1000, to, q = 1, vol = 0.2, when
   g.gain.setValueAtTime(0.001, now);
   g.gain.exponentialRampToValueAtTime(Math.min(vol, 0.8), now + attack);
   g.gain.exponentialRampToValueAtTime(0.001, now + dur);
-  s.connect(f).connect(g); out(g, send);
+  s.connect(f).connect(g); out(g, send, dest);
   s.start(now, Math.random() * 1.5); s.stop(now + dur + 0.05);
+}
+
+// A short-lived stereo panner for one sound, -1 left .. 1 right (falls back to the centre where there's none).
+function panner(pan) {
+  if (!ctx.createStereoPanner) return master;
+  const p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); p.connect(master);
+  setTimeout(() => p.disconnect(), 3000);
+  return p;
 }
 
 // A low bell: FM with an inharmonic ratio, the way a cracked church bell sounds.
@@ -143,11 +151,18 @@ export const scurry = () => {
   for (let i = 0, w = 0; i < 9; i++, w += 0.025 + Math.random() * 0.05)
     noise(0.022, { type: 'highpass', freq: 2600 + Math.random() * 1800, vol: 0.09, when: w, send: 0.35 });
 };
-// Caught: a low dissonant blow and a long fall (a minor second beating against itself). No scream.
+// Caught: the hunter lunges (a rush of air), a blade slashes (a bright hiss with a short metallic ring), the blow
+// lands (a deep thud), and a dissonant brass stab falls away under a long low minor second. Sharp and final, but
+// short, with no scream.
 export const caught = () => {
-  tone(55, 2.2, { vol: 0.35, send: 0.6 }); tone(58.3, 2.2, { vol: 0.3, send: 0.6 });
-  tone(220, 1.6, { type: 'sawtooth', vol: 0.06, to: 55, attack: 0.02, send: 0.7 });
-  noise(0.5, { type: 'lowpass', freq: 400, to: 60, vol: 0.4, send: 0.6 });
+  noise(0.16, { freq: 500, to: 3200, q: 1.4, vol: 0.32, attack: 0.1, send: 0.2 });                       // lunge
+  noise(0.09, { type: 'highpass', freq: 3800, to: 1400, vol: 0.55, when: 0.13, attack: 0.003, send: 0.35 }); // slash
+  for (const [f, v] of [[2960, 0.08], [4170, 0.055], [5630, 0.03]]) tone(f, 0.45, { vol: v, when: 0.14, attack: 0.002, send: 0.5 }); // the blade rings
+  tone(118, 0.42, { vol: 0.8, to: 36, when: 0.16, attack: 0.004, send: 0.3 });                            // the blow
+  tone(72, 0.5, { vol: 0.6, to: 30, when: 0.16, attack: 0.004, send: 0.2 });
+  noise(0.22, { type: 'lowpass', freq: 520, to: 90, vol: 0.65, when: 0.16, attack: 0.003, send: 0.3 });
+  for (const [f, d] of [[98, 0], [103.8, 6], [146.8, -4]]) tone(f, 1.4, { type: 'sawtooth', vol: 0.11, to: f * 0.84, when: 0.17, attack: 0.012, detune: d, send: 0.6 }); // stab, falling
+  tone(55, 2.4, { vol: 0.28, when: 0.2, attack: 0.08, send: 0.6 }); tone(58.3, 2.4, { vol: 0.24, when: 0.2, attack: 0.08, send: 0.6 });
 };
 // Seen by the hunter: a sting. A low boom under a cluster of close notes that swells and dies.
 export const alert = () => {
@@ -179,25 +194,73 @@ export function creak(dur = 0.9, vol = 0.09) {
   o.start(now); o.stop(now + dur + 0.05);
 }
 
-// ---------- the house when nothing is happening: wind under the door, very quiet ----------
-let amb = null;
+// ---------- the house when nothing is happening: steady rain outside, a little wind under the door ----------
+// The rain is two long stereo loops made once (7.3 s and 9.1 s, so together they only line up every few minutes):
+// a soft pink-noise hiss with hundreds of separate drops in it, each with its own pitch, size and side. Each loop's
+// end is crossfaded into its start, so it never clicks or gaps, and nothing about it rises and falls: it's one
+// continuous fall of rain. (The old wind swept its filter down to almost nothing every 14 s; that was the "breaking".)
+let amb = null, rainBufs = null;
+function rainBuffer(sec) {
+  const sr = ctx.sampleRate, len = Math.floor(sr * sec), X = Math.floor(sr * 0.4); // X: the crossfade at the loop
+  const b = ctx.createBuffer(2, len, sr);
+  const tmp = [new Float32Array(len + X), new Float32Array(len + X)];
+  for (const d of tmp) { // pink noise (Paul Kellet's filter): the hiss of rain on everything
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0;
+    for (let i = 0; i < d.length; i++) {
+      const w = Math.random() * 2 - 1;
+      b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759; b2 = 0.969 * b2 + w * 0.153852;
+      b3 = 0.8665 * b3 + w * 0.3104856; b4 = 0.55 * b4 + w * 0.5329522; b5 = -0.7616 * b5 - w * 0.016898;
+      d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + w * 0.5362) * 0.05;
+    }
+  }
+  for (let k = 0; k < 2; k++) { // fold the overhang back over the start: a seamless loop
+    const d = b.getChannelData(k), t = tmp[k];
+    for (let i = 0; i < len; i++) d[i] = t[i];
+    for (let i = 0; i < X; i++) { const m = i / X; d[i] = t[i] * m + t[len + i] * (1 - m); }
+  }
+  // the drops: a quick decaying ping each, high and small mostly, now and then a fat low plop; any side
+  const L = b.getChannelData(0), R = b.getChannelData(1), n = Math.floor(sec * 55);
+  for (let j = 0; j < n; j++) {
+    const at = Math.floor(Math.random() * len), plop = Math.random() < 0.14;
+    const f = plop ? 500 + Math.random() * 700 : 1800 + Math.random() * 5200, tau = (plop ? 0.012 : 0.0035) * (0.6 + Math.random() * 0.8);
+    const amp = (plop ? 0.05 : 0.03) * (0.25 + Math.pow(Math.random(), 2.2) * 1.6), pan = Math.random();
+    const gl = amp * Math.sqrt(1 - pan), gr = amp * Math.sqrt(pan), steps = Math.floor(tau * 6 * sr);
+    for (let i = 0; i < steps; i++) {
+      const e = Math.exp(-i / (tau * sr)) * Math.sin((2 * Math.PI * f * i) / sr), q = (at + i) % len; // wraps round the loop
+      L[q] += e * gl; R[q] += e * gr;
+    }
+  }
+  return b;
+}
 function ambience(start) {
   if (start) {
     if (amb || !ctx) return;
     const now = ctx.currentTime;
+    rainBufs ||= [rainBuffer(7.3), rainBuffer(9.1)];
+    // rain: both loops -> trim the rumble below and the fizz above -> a touch of presence around 4 kHz
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 260;
+    const pk = ctx.createBiquadFilter(); pk.type = 'peaking'; pk.frequency.value = 4200; pk.Q.value = 0.7; pk.gain.value = 3;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 9500;
+    const rain = ctx.createGain(); rain.gain.setValueAtTime(0.001, now); rain.gain.exponentialRampToValueAtTime(1.4, now + 2.5); // ~-30 dB: clear, still well under the footsteps
+    const srcs = rainBufs.map((buf, i) => { const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.connect(hp); s.start(now, i * 3.1); return s; });
+    hp.connect(pk).connect(lp).connect(rain); out(rain, 0.18);
+    // on the roof: the same rain, deep and soft
+    const roof = ctx.createBiquadFilter(); roof.type = 'lowpass'; roof.frequency.value = 320;
+    const rg = ctx.createGain(); rg.gain.value = 0.9; srcs[1].connect(roof).connect(rg).connect(rain);
+    // wind under the door, much quieter now, and it never dies away
     const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
-    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 480; f.Q.value = 1.6;
-    const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 0.07; lg.gain.value = 260;
+    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 520; f.Q.value = 1.4;
+    const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 0.07; lg.gain.value = 140;
     lfo.connect(lg).connect(f.frequency);
-    const g = ctx.createGain(); g.gain.setValueAtTime(0.001, now); g.gain.exponentialRampToValueAtTime(0.13, now + 3);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.001, now); g.gain.exponentialRampToValueAtTime(0.06, now + 3);
     s.connect(f).connect(g); out(g, 0.4);
-    const hum = ctx.createOscillator(), hg = ctx.createGain(); hum.frequency.value = 41.2; hg.gain.value = 0.04;
+    const hum = ctx.createOscillator(), hg = ctx.createGain(); hum.frequency.value = 41.2; hg.gain.value = 0.06;
     hum.connect(hg).connect(g);
     s.start(now); lfo.start(now); hum.start(now);
-    amb = { g, nodes: [s, lfo, hum] };
+    amb = { gains: [g, rain], nodes: [s, lfo, hum, ...srcs] };
   } else if (amb) {
     const now = ctx.currentTime, a = amb; amb = null;
-    a.g.gain.setTargetAtTime(0.001, now, 0.2);
+    a.gains.forEach((g) => g.gain.setTargetAtTime(0.001, now, 0.2));
     a.nodes.forEach((n) => n.stop(now + 1));
   }
 }
@@ -229,27 +292,30 @@ export function dread(level, mode) {
     trem.connect(tg); out(tg, 0.8);
     const all = [a, b, b2, lfo, ...strings];
     all.forEach((o) => o.start(now));
-    bed = { g, lp, tg, all, mode, level: 0, timer: 0, breath: 0 };
+    bed = { g, lp, tg, all, mode, level: 0 };
   }
   bed.mode = mode; bed.level = i;
   bed.g.gain.setTargetAtTime([0.07, 0.09, 0.12, 0.16, 0.21, 0.27][i] * k, now, 0.6);
   bed.lp.frequency.setTargetAtTime([140, 170, 230, 330, 500, 760][i], now, 0.6);
   bed.tg.gain.setTargetAtTime(Math.max(0.001, [0, 0, 0, 0.02, 0.04, 0.065][i] * k), now, 0.8);
-  if (hunt && !bed.timer) footsteps();
 }
 
-// The hunter's footsteps: heavy, slow, far away and wet with reverb at first; closer, faster and drier near you.
-function footsteps() {
-  if (!bed || bed.mode !== 'hide') { if (bed) bed.timer = 0; return; }
-  const i = bed.level;
-  const gap = [0, 1300, 1050, 850, 680, 560][i];
-  if (i >= 1 && on && !document.hidden) {
-    const near = i / 5;
-    tone(62, 0.22, { vol: 0.08 + near * 0.32, to: 38, send: 0.9 - near * 0.6 });
-    noise(0.1, { type: 'lowpass', freq: 160 + near * 240, vol: 0.06 + near * 0.22, send: 0.9 - near * 0.6 });
-    if (i >= 4 && Date.now() > bed.breath) { breathe(i === 5 ? 0.09 : 0.055); bed.breath = Date.now() + 2600; }
-  }
-  bed.timer = setTimeout(footsteps, gap || 700);
+// The hunter's footsteps, one per real step it takes (game.js calls this as it walks, in "You hide").
+// near: 0 (far, through walls) .. 1 (right beside you). pan: -1 it's to your left .. 1 to your right.
+// Each step is a heel strike (a low thump) then the sole rolling off (a short scuff), alternating feet. Far away it
+// is soft, muffled and mostly echo; close it's loud, dry and sharp, and you hear which side it's on.
+let foot = 0, breathAt = 0;
+export function hunterStep(near, pan = 0) {
+  const c = ensure();
+  if (!c || document.hidden) return;
+  near = Math.max(0, Math.min(1, near));
+  foot ^= 1;
+  const dest = panner(pan * (0.35 + near * 0.55));
+  const v = 0.035 + near * near * 0.4, wet = 0.85 - near * 0.65, p = foot ? 1 : 0.93; // the two feet differ a little
+  tone(96 * p, 0.13, { vol: v, to: 44, attack: 0.003, send: wet, dest });                                              // heel
+  noise(0.07, { type: 'lowpass', freq: (220 + near * 420) * p, vol: v * 0.8, attack: 0.002, send: wet, dest });
+  noise(0.045, { freq: (900 + near * 1800) * p, q: 1.8, vol: v * (0.25 + near * 0.35), when: 0.055 + Math.random() * 0.02, attack: 0.003, send: wet, dest }); // scuff
+  if (near > 0.72 && Date.now() > breathAt) { breathe(near > 0.85 ? 0.09 : 0.055); breathAt = Date.now() + 2600; }
 }
 
 // Breathing: a slow inhale and a longer exhale, close to your ear.
@@ -262,7 +328,6 @@ function breathe(vol) {
 export function dreadStop(now_) {
   if (!bed) return;
   const b = bed; bed = null;
-  clearTimeout(b.timer);
   if (!ctx) return;
   const t = ctx.currentTime, fade = now_ ? 0.05 : 0.8;
   b.g.gain.setTargetAtTime(0.001, t, fade); b.tg.gain.setTargetAtTime(0.001, t, fade);
