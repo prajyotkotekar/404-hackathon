@@ -3,14 +3,20 @@
 // the camera flies in after him until the vortex fills the screen). Then the browser navigates to the real
 // page, and arrive.js finishes the vortex there: it drains away and the real page is underneath.
 //
-// The handoff is one sessionStorage entry: the route, the look, and the wall-clock moment the animation started,
-// so the destination carries on from exactly where this page left off. The page is prefetched while the
-// animation plays, and we navigate only once the vortex covers the whole screen, so the swap is never seen.
+// The handoff is a sessionStorage entry (the route, the look, the wall-clock moment the animation started) plus a
+// snapshot of the hand-off frame, so the destination carries on from exactly where this page left off. The page is
+// loaded in the background while the animation plays (prerendered in Chrome, prefetched elsewhere), and we
+// navigate only once the vortex covers the whole screen, so the swap is never seen.
 // Any key, click or tap skips straight to the page. Reduced motion never gets here (main.js navigates directly).
 import { render, canvasScale, pacer, DURATION, MARKS } from './portal.js';
 
 export const LOOK = { style: 'hybrid', ending: 'drain', figure: 'buff' };
 export const HANDOFF = 'orix-portal';
+export const SHOT = 'orix-portal-shot'; // the last frame drawn here, as a JPEG: the next page's cover until its canvas runs
+export const HANDOFF_AT = MARKS.veiled + 0.05; // animation time when this page navigates
+// The destination's address carries ?portal, so its head script knows a load in the background is the portal's
+// (and then removes it from the address bar).
+const via = (route) => route + (route.includes('?') ? '&' : '?') + 'portal';
 
 function prefetch(href, as) {
   const l = document.createElement('link');
@@ -34,10 +40,20 @@ export function warm() { for (const s of warmSteps()) s(); }
 
 // route: where to go. text: { skip } label already translated. onStart: called once the overlay
 // covers the page (main.js stops the game there, so nothing else draws underneath). navigate: how to get there
-// (Back passes history.back; the default goes to route).
-export function goThrough(route, { text = {}, onStart = () => {}, navigate = () => location.assign(route) } = {}) {
-  prefetch(route, 'document');
+// (Back passes history.back). Left out, it goes to the route, and where the browser can (Chrome's speculation
+// rules), that page is loaded and drawn in the background while this plays: when the vortex covers the screen the
+// swap is instant, and that page already shows the vortex where this one leaves it (arrive.js prime()).
+// Without that the next page took 200-300 ms to show, and its plain cover read as a blink.
+export function goThrough(route, { text = {}, onStart = () => {}, navigate } = {}) {
+  const target = navigate ? null : via(route);
+  if (target && HTMLScriptElement.supports?.('speculationrules')) {
+    const rules = document.createElement('script');
+    rules.type = 'speculationrules';
+    rules.textContent = JSON.stringify({ prerender: [{ source: 'list', urls: [target] }] });
+    document.head.append(rules);
+  } else prefetch(target || route, 'document');
   prefetch('/assets/js/arrive.js', 'script');
+  prefetch('/assets/js/portal.js', 'script');
 
   const ov = document.createElement('div');
   ov.className = 'portal-ov';
@@ -50,13 +66,22 @@ export function goThrough(route, { text = {}, onStart = () => {}, navigate = () 
   document.body.append(ov);
 
   const ctx = canvas.getContext('2d');
-  let t0 = 0, raf = 0, left = false, covered = false;
+  let t0 = 0, raf = 0, left = false, covered = false, shot = null;
   const pace = pacer(); // fewer pixels if this machine can't keep up
   const size = () => {
     const r = canvas.getBoundingClientRect(), d = canvasScale(r.width, r.height, pace.max);
     const w = Math.max(1, Math.round(r.width * d)), h = Math.max(1, Math.round(r.height * d));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   };
+  // The hand-off frame, drawn by a worker while this plays: if the next page has to load the usual way, it covers its
+  // first paint with this, the very frame this page stops on, and carries on from it. No blink, no jump.
+  try {
+    const k = Math.min(1, 1280 / innerWidth), w = Math.max(1, Math.round(innerWidth * k)), h = Math.max(1, Math.round(innerHeight * k));
+    const worker = new Worker(new URL('./portal-shot.js', import.meta.url), { type: 'module' });
+    worker.onmessage = (e) => { shot = e.data; worker.terminate(); };
+    worker.onerror = () => worker.terminate();
+    worker.postMessage({ t: HANDOFF_AT, w, h, look: LOOK });
+  } catch { /* no worker: the cover is the plain veil */ }
   // at: the animation time to carry on from on the next page (null: just go, no animation there)
   const leave = (at) => {
     if (left) return;
@@ -64,9 +89,13 @@ export function goThrough(route, { text = {}, onStart = () => {}, navigate = () 
     removeEventListener('keydown', skipNow, true);
     ov.removeEventListener('pointerdown', skipNow);
     if (at !== null) {
-      try { sessionStorage.setItem(HANDOFF, JSON.stringify({ route, start: Date.now() - at * 1000, max: pace.max, ...LOOK })); } catch { /* private mode: arrive without it */ }
+      try {
+        sessionStorage.setItem(HANDOFF, JSON.stringify({ route, start: Date.now() - at * 1000, max: pace.max, ...LOOK }));
+        if (shot) sessionStorage.setItem(SHOT, JSON.stringify(shot));
+      } catch { /* private mode or full: arrive without it */ }
     }
-    navigate();
+    if (navigate) navigate();
+    else location.assign(at !== null && target ? target : route); // a skip goes to the plain address
   };
   function skipNow(e) {
     if (e.type === 'keydown' && ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
@@ -78,14 +107,16 @@ export function goThrough(route, { text = {}, onStart = () => {}, navigate = () 
 
   const frame = (now) => {
     if (!t0) t0 = now;
-    const t = Math.min((now - t0) / 1000, DURATION);
+    let t = Math.min((now - t0) / 1000, DURATION);
+    const handing = !left && t >= HANDOFF_AT;
+    if (handing) t = HANDOFF_AT; // the hand-off frame is exactly the one the next page starts from
     pace.tick(now);
     size();
     render(ctx, t, { ...LOOK, W: canvas.width, H: canvas.height });
     if (!covered) { covered = true; document.documentElement.classList.add('portal-on'); onStart(); } // the overlay is painted
-    // Hand over once the vortex fills the screen. Keep drawing until the next page replaces this one, so the
-    // vortex keeps turning while it loads.
-    if (!left && t >= MARKS.veiled + 0.05) leave(t);
+    // Hand over once the vortex fills the screen. With the snapshot handed on, hold that frame (the next page shows
+    // the same one); without it, keep the vortex turning until the next page replaces this one.
+    if (handing) { leave(t); if (shot) return; }
     raf = requestAnimationFrame(frame);
   };
   raf = requestAnimationFrame(frame);

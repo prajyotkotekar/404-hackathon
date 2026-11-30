@@ -30,5 +30,6 @@ html[data-look] .big:hover { background: var(--accent); color: #1a0306; }
 html[data-look] a { text-decoration-color: var(--accent); }
 html[data-look] footer { border-top: 1px solid var(--line4); }
 html[data-look] footer p { font: 400 14px var(--mono); }
-html[data-look].arriving::after { background: var(--veil); }
+html[data-look].arriving::after { background: var(--arrive-bg, var(--veil)); } /* --arrive-bg: the portal's hand-off frame (head script) */
+html[data-look].arriving-shot::after { filter: var(--portal-screen); } /* drawn in the portal's base colours, like its canvas */
 html[data-look] .portal-arrive { filter: var(--portal-screen); }

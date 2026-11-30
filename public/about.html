@@ -12,9 +12,21 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=IM+Fell+English+SC&display=swap">
 <script>
-/* Arriving through the 404 page's portal? Cover the first paint in the vortex's colour, then arrive.js drains it away.
+/* Arriving through the 404 page's portal? Chrome may load this page in the background while the portal plays
+   (the address then has ?portal): draw the vortex where the portal will hand over, and take over once shown.
+   Otherwise cover the first paint with the portal's last frame, then arrive.js drains it away.
    Again when Back restores this page from the browser's cache. */
-(function () { function arrive() { try { var r = document.documentElement, p = JSON.parse(sessionStorage.getItem('orix-portal')); if (p && Date.now() - p.start < 20000 && !matchMedia('(prefers-reduced-motion: reduce)').matches) { r.classList.add('arriving'); import('/assets/js/arrive.js').then(function (m) { m.run(); }).catch(function () { r.classList.remove('arriving'); }); setTimeout(function () { r.classList.remove('arriving'); }, 4000); } } catch (e) {} } arrive(); addEventListener('pageshow', function (e) { if (e.persisted) arrive(); }); })();
+(function () { var r = document.documentElement, via = /[?&]portal(?:[&=]|$)/.test(location.search);
+function load() { return import('/assets/js/arrive.js'); }
+function leave() { r.classList.remove('arriving', 'arriving-shot'); var c = document.querySelector('canvas.portal-arrive'); if (c) c.remove(); }
+function arrive(primed) { if (via) { via = false; try { var u = new URL(location.href); u.searchParams.delete('portal'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } catch (e) {} }
+  try { var p = JSON.parse(sessionStorage.getItem('orix-portal')); if ((primed === true || (p && Date.now() - p.start < 20000)) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    try { var s = JSON.parse(sessionStorage.getItem('orix-portal-shot')); if (s && s.img) { r.style.setProperty('--arrive-bg', 'url(' + s.img + ') center / cover no-repeat'); r.classList.add('arriving-shot'); } } catch (e) {}
+    r.classList.add('arriving'); load().then(function (m) { m.run(primed === true); }).catch(leave); setTimeout(function () { r.classList.remove('arriving', 'arriving-shot'); }, 4000); return; } } catch (e) {}
+  leave(); }
+if (document.prerendering && via && !matchMedia('(prefers-reduced-motion: reduce)').matches) { r.classList.add('arriving'); load().then(function (m) { m.prime(); }).catch(function () {}); document.addEventListener('prerenderingchange', function () { arrive(true); }, { once: true }); }
+else arrive();
+addEventListener('pageshow', function (e) { if (e.persisted) arrive(); }); })();
 </script>
 </head>
 <body>

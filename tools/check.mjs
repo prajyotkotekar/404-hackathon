@@ -73,7 +73,14 @@ async function open(route, { viewport = { width: 1440, height: 900 }, touch = fa
     const own = m.location().url && new URL(m.location().url).pathname === new URL(BASE + route).pathname;
     if (m.type() === 'error' && !own) errors.push(m.text());
   });
-  page.on('requestfailed', (r) => { if (!/fonts\.g/.test(r.url())) errors.push('failed ' + r.url()); });
+  page.on('requestfailed', (r) => {
+    if (/fonts\.g/.test(r.url())) return;
+    // The portal loads its destination (?portal) in the background. A browser driven by a test tool refuses to
+    // prerender, and that speculative request is cancelled (or, behind a stand-in host, can't resolve). The real
+    // navigation to the page is what the arrival checks below test.
+    if (/[?&]portal\b/.test(r.url())) return;
+    errors.push('failed ' + r.url() + ' ' + (r.failure()?.errorText || ''));
+  });
   const res = await page.goto(BASE + route, { waitUntil: 'networkidle' });
   await page.keyboard.press('Escape'); // skip the globe opening
   await page.waitForFunction(() => window.__game && !document.querySelector('#g-start').hidden, null, { timeout: 8000 }).catch(() => {});
@@ -231,7 +238,36 @@ const portalTo = async (page) => {
   const gone = await page.waitForFunction(() => !document.querySelector('.portal-arrive') && !document.documentElement.classList.contains('arriving'), null, { timeout: 6000 }).then(() => true, () => false);
   ok(new URL(page.url()).pathname === '/' && arrived && gone, `then it arrives home and the vortex drains away (arrived ${arrived}, removed ${gone})`);
   ok(!errors.length, 'no console errors (Home through the portal): ' + errors.join(' | '));
+  ok(!/[?&]portal\b/.test(page.url()), `the address bar ends clean (${new URL(page.url()).pathname}${new URL(page.url()).search})`);
   await ctx.close();
+}
+{
+  // Chrome loads the destination in the background while the portal plays (a test tool disables that, so this
+  // plays it by hand): hidden at /pricing?portal it must already show the vortex, and once shown carry on, drain
+  // and clean up. That swap used to take 200-300 ms with a plain cover: a visible blink.
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.addInitScript(() => { window.__pr = true; Object.defineProperty(Document.prototype, 'prerendering', { get: () => window.__pr, configurable: true }); });
+  await page.goto(BASE + '/pricing?portal', { waitUntil: 'networkidle' });
+  await page.waitForTimeout(300);
+  const hidden = await page.evaluate(() => {
+    const c = document.querySelector('canvas.portal-arrive'); if (!c) return 0;
+    const x = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let lit = 0;
+    for (let i = 0; i < x.length; i += 400) if (x[i] + x[i + 1] + x[i + 2] > 120) lit++;
+    return lit;
+  });
+  await page.evaluate(() => { window.__pr = false; document.dispatchEvent(new Event('prerenderingchange')); });
+  const clean = await page.waitForFunction(() => location.search === '' && document.querySelector('canvas.portal-arrive'), null, { timeout: 2000 }).then(() => true, () => false);
+  const gone = await page.waitForFunction(() => !document.querySelector('.portal-arrive') && !document.documentElement.classList.contains('arriving'), null, { timeout: 6000 }).then(() => true, () => false);
+  ok(hidden > 50 && clean && gone && !errors.length, `loaded in the background, /pricing already shows the vortex, then carries on and drains (lit ${hidden}, address clean ${clean}, removed ${gone}${errors.length ? ', ' + errors.join(' | ') : ''})`);
+  await ctx.close();
+}
+{
+  // After a deploy the service worker used to reload every open page, so the opening (the skull) played twice.
+  const sw = await (await import('node:fs/promises')).readFile(new URL('sw.js', PUBLIC), 'utf8');
+  ok(!/\.navigate\(/.test(sw.replace(/\/\/.*$/gm, '')), 'the service worker never reloads open pages (that replayed the skull after a deploy)');
 }
 {
   // Escape closes the search results (Chrome's own Escape cleared the field, and that reopened them).

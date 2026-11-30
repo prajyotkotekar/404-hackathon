@@ -213,14 +213,16 @@ const realPath = (href) => {
 };
 let portal = null, going = false;
 const loadPortal = () => (portal ||= import('./portal-go.js'));
-// navigate: how to get there once the vortex covers the screen (Back passes history.back)
-async function go(route, navigate = () => location.assign(route)) {
+// navigate: how to get there once the vortex covers the screen (Back passes history.back; left out, portal-go.js
+// goes to the route itself, through a page it has loaded in the background where the browser can)
+async function go(route, navigate) {
   if (going) return;
   going = true;
   stopRedirect();
-  if (RM) { navigate(); return; }
+  const plain = navigate || (() => location.assign(route));
+  if (RM) { plain(); return; }
   let m;
-  try { m = await loadPortal(); } catch { navigate(); return; }
+  try { m = await loadPortal(); } catch { plain(); return; }
   for (const d of [el.dlgFound, el.dlgSwap, el.dlgAttic]) if (d?.open) d.close();
   announce(t('portalGo', { route }));
   m.goThrough(route, { navigate, text: { skip: t('portalSkip') }, onStart: () => { game.destroy(); sound.setOn(false); } });

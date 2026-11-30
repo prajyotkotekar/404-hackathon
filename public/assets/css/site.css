@@ -42,5 +42,5 @@ footer a { color: var(--intense); }
 /* Arriving through the 404 page's portal: the vortex's navy covers the first paint (the same stops as its veil
    in portal.js) until arrive.js's canvas takes over and drains it away. */
 html.arriving::after { content: ''; position: fixed; inset: 0; z-index: 2147483646;
-  background: radial-gradient(circle farthest-corner at 50% 50%, #16498a 0%, #0b2c5c 9.4%, #05132e 47%, #020814 135%); }
+  background: var(--arrive-bg, radial-gradient(circle farthest-corner at 50% 50%, #16498a 0%, #0b2c5c 9.4%, #05132e 47%, #020814 135%)); }
 .portal-arrive { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 2147483647; pointer-events: none; display: block; }
