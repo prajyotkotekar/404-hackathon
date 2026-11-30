@@ -50,7 +50,7 @@ function out(node, send = 0.3, dest = master) {
 export function setOn(v) {
   on = !!v;
   if (on) { if (ensure()) ambience(true); }
-  else if (ctx) { dreadStop(true); ambience(false); ctx.suspend().catch(() => {}); }
+  else if (ctx) { ambience(false); dreadStop(true); ctx.suspend().catch(() => {}); }
 }
 export function isOn() { return on; }
 // Call from any user gesture so a remembered "sound on" can start.
@@ -199,7 +199,15 @@ export function creak(dur = 0.9, vol = 0.09) {
 // a soft pink-noise hiss with hundreds of separate drops in it, each with its own pitch, size and side. Each loop's
 // end is crossfaded into its start, so it never clicks or gaps, and nothing about it rises and falls: it's one
 // continuous fall of rain. (The old wind swept its filter down to almost nothing every 14 s; that was the "breaking".)
-let amb = null, rainBufs = null;
+let amb = null, rainBufs = null, hush = false;
+const RAIN = 0.85, WIND = 0.04; // the house's levels: rain quiet and in the background
+// During a round only the game is heard: the rain and wind fade out, and come back when the round ends.
+function houseQuiet(v) {
+  hush = v;
+  if (!amb || !ctx) return;
+  const now = ctx.currentTime;
+  amb.gains.forEach((g, i) => { g.gain.cancelScheduledValues(now); g.gain.setTargetAtTime(v ? 0.001 : [WIND, RAIN][i], now, v ? 0.25 : 0.8); });
+}
 function rainBuffer(sec) {
   const sr = ctx.sampleRate, len = Math.floor(sr * sec), X = Math.floor(sr * 0.4); // X: the crossfade at the loop
   const b = ctx.createBuffer(2, len, sr);
@@ -210,7 +218,7 @@ function rainBuffer(sec) {
       const w = Math.random() * 2 - 1;
       b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759; b2 = 0.969 * b2 + w * 0.153852;
       b3 = 0.8665 * b3 + w * 0.3104856; b4 = 0.55 * b4 + w * 0.5329522; b5 = -0.7616 * b5 - w * 0.016898;
-      d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + w * 0.5362) * 0.05;
+      d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + w * 0.5362) * 0.032; // a thin hiss, so the drops come through clearly
     }
   }
   for (let k = 0; k < 2; k++) { // fold the overhang back over the start: a seamless loop
@@ -241,18 +249,18 @@ function ambience(start) {
     const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 260;
     const pk = ctx.createBiquadFilter(); pk.type = 'peaking'; pk.frequency.value = 4200; pk.Q.value = 0.7; pk.gain.value = 3;
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 9500;
-    const rain = ctx.createGain(); rain.gain.setValueAtTime(0.001, now); rain.gain.exponentialRampToValueAtTime(1.4, now + 2.5); // ~-30 dB: clear, still well under the footsteps
+    const rain = ctx.createGain(); rain.gain.setValueAtTime(0.001, now); if (!hush) rain.gain.exponentialRampToValueAtTime(RAIN, now + 2.5);
     const srcs = rainBufs.map((buf, i) => { const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.connect(hp); s.start(now, i * 3.1); return s; });
-    hp.connect(pk).connect(lp).connect(rain); out(rain, 0.18);
-    // on the roof: the same rain, deep and soft
+    hp.connect(pk).connect(lp).connect(rain); out(rain, 0.07); // mostly dry: crisp drops, not a wash
+    // on the roof: the same rain, deep and soft (kept low so it doesn't muddy the drops)
     const roof = ctx.createBiquadFilter(); roof.type = 'lowpass'; roof.frequency.value = 320;
-    const rg = ctx.createGain(); rg.gain.value = 0.9; srcs[1].connect(roof).connect(rg).connect(rain);
+    const rg = ctx.createGain(); rg.gain.value = 0.35; srcs[1].connect(roof).connect(rg).connect(rain);
     // wind under the door, much quieter now, and it never dies away
     const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
     const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 520; f.Q.value = 1.4;
     const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 0.07; lg.gain.value = 140;
     lfo.connect(lg).connect(f.frequency);
-    const g = ctx.createGain(); g.gain.setValueAtTime(0.001, now); g.gain.exponentialRampToValueAtTime(0.06, now + 3);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.001, now); if (!hush) g.gain.exponentialRampToValueAtTime(WIND, now + 3);
     s.connect(f).connect(g); out(g, 0.4);
     const hum = ctx.createOscillator(), hg = ctx.createGain(); hum.frequency.value = 41.2; hg.gain.value = 0.06;
     hum.connect(hg).connect(g);
@@ -276,6 +284,7 @@ export function dread(level, mode) {
   if (!c) return;
   const i = LV[level] ?? 0, hunt = mode === 'hide', k = hunt ? 1 : 0.6;
   const now = c.currentTime;
+  if (!hush) houseQuiet(true); // a round is on: only the game's sounds
   if (!bed) {
     const g = c.createGain(); g.gain.value = 0.001;
     const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 140; lp.Q.value = 3;
@@ -326,6 +335,7 @@ function breathe(vol) {
 
 // The round is over (or sound went off): let the score die away.
 export function dreadStop(now_) {
+  if (hush) houseQuiet(false); // the rain comes back between rounds
   if (!bed) return;
   const b = bed; bed = null;
   if (!ctx) return;
