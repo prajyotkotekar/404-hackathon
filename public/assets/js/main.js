@@ -460,10 +460,16 @@ const tour = initTour({
 async function runIntro() {
   if (RM) { el.intro.classList.add('gone'); return; }
   game.pause(true); // nothing to draw under the globe, and no long tasks to stall it
+  // A hair see-through for the first moments (.prime, while little moves): the browser rasterises the page under it
+  // now, instead of all at once when the opening fades (that was a ~100-180 ms freeze at 2x). Opaque again once the
+  // skull forms, so the GPU stops drawing what's underneath.
+  el.intro.classList.add('prime');
   // Let the page's fonts arrive first, so the page under the globe is ready when it hands over (never wait more than 1.5 s).
   // A key or tap during that wait skips the whole opening, as it would once the globe is playing.
+  // A key or tap before this script ran (404.html's head notes it in __skipIntro) counts too.
   let skipped = false, onSkip;
   const skip = new Promise((r) => { onSkip = () => { skipped = true; r(); }; });
+  if (window.__skipIntro) onSkip();
   addEventListener('keydown', onSkip);
   addEventListener('pointerdown', onSkip);
   setTimeout(prepareSkull, 0); // work out the skull during the wait (globe.js)
@@ -472,13 +478,21 @@ async function runIntro() {
   removeEventListener('pointerdown', onSkip);
   if (skipped) {
     game.pause(false);
+    el.intro.classList.remove('prime');
     el.intro.classList.add('gone');
     freeGlobe($('#globe'));
     return;
   }
-  await playGlobe($('#globe'));
+  await playGlobe($('#globe'), {
+    onPhase(p) {
+      if (p === 'toGlobe') el.intro.classList.remove('prime');
+      // "404" has formed and holds still: the page underneath starts moving now, so the fade only fades
+      if (p === 'handoff') { el.intro.classList.add('ready'); game.pause(false); }
+    },
+  });
   sound.click();
   game.pause(false);
+  el.intro.classList.remove('prime'); // still there if the opening was skipped before the skull formed
   el.intro.classList.add('out');
   setTimeout(() => {
     el.intro.classList.add('gone');
@@ -490,7 +504,8 @@ async function runIntro() {
 let typed = '';
 addEventListener('keydown', (e) => {
   sound.wake();
-  if (e.key === 'Escape' && !el.results.hidden) { closeResults(); return; }
+  // preventDefault: in the search field Chrome would also clear it, and that 'input' reopened the results
+  if (e.key === 'Escape' && !el.results.hidden) { e.preventDefault(); closeResults(); return; }
   const inField = e.target.closest?.('input, textarea, select');
   if (inField) return;
   if (game.key(e.code, true)) { e.preventDefault(); return; }
@@ -586,7 +601,7 @@ el.searchForm.addEventListener('submit', (e) => {
   renderResults(el.q.value);
   el.results.querySelector('a')?.focus();
 });
-el.q.addEventListener('input', () => renderResults(el.q.value));
+el.q.addEventListener('input', () => { if (el.q.value || !el.results.hidden) renderResults(el.q.value); }); // clearing a closed search keeps it closed
 el.q.addEventListener('focus', () => renderResults(el.q.value));
 document.addEventListener('pointerdown', (e) => {
   if (!el.results.hidden && !e.target.closest('#results, #search, #search-link')) closeResults();
@@ -611,6 +626,7 @@ el.lang.addEventListener('change', () => {
   store.lang = el.lang.value;
   persist();
   applyText();
+  el.room.classList.remove('show'); // the room name on screen was in the old language; the next room shows in the new one
 });
 
 el.sound.addEventListener('click', () => {

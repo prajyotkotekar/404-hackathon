@@ -298,8 +298,11 @@ html[data-look="seance"] .crit { background: rgba(34, 8, 12, .7); }
 .haunt-rain-layer.near { left: -130px; top: -465px; animation: haunt-fall-near .45s linear infinite; }
 @keyframes haunt-fall-far { to { transform: translate(90px, 320px); } }
 @keyframes haunt-fall-near { to { transform: translate(130px, 465px); } }
-/* nothing haunts underneath the opening or the portal: they cover the page, and the layers would still be drawn */
-body:has(#intro:not(.out):not(.gone)) .haunt-fx, .portal-on .haunt-fx { display: none; }
+/* Under the opening the horror layer is there but holds still: the opening covers it, so the GPU skips it. Being there
+   from the start lets it rasterise early (main.js .prime) instead of all at once as the opening fades out. It starts
+   moving once "404" has formed (.ready), before the fade. Nothing haunts underneath the portal. */
+body:has(#intro:not(.ready):not(.out):not(.gone)) .haunt-fx * { animation-play-state: paused !important; }
+.portal-on .haunt-fx { display: none; }
 .haunt-ripples { position: absolute; inset: 0; }
 .haunt-ripple { position: absolute; width: 34px; height: 8px; margin: -4px 0 0 -17px; border-radius: 50%; border: 1px solid rgba(255, 205, 218, .5);
   opacity: 0; animation: haunt-ripple 2s ease-out infinite; will-change: transform, opacity; }

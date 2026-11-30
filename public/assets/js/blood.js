@@ -8,8 +8,8 @@
 // Every so often one gushes. A few long runs crawl down the wall and keep dripping from their tips. Each drop
 // stretches as it speeds up and bursts on the floor into splashes that land in a growing puddle.
 //
-// Cost: the pool is one stretched image; one fill for the hanging drips, one per falling drop (its tail fades), a
-// handful of short strokes for the wet highlights. No blur, no shadows, no filters.
+// Cost: the pool is one stretched image; round things are plain ellipses, each neck and drop tail a small path, glints
+// and rims stamped images, the wet streaks thin rectangles (see draw()). No blur, no shadows, no filters.
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const easeOut = (k) => 1 - Math.pow(1 - k, 3);
@@ -65,6 +65,7 @@ export function createBlood() {
     };
     fillGrad = grad(ctx);
     paintPool(ctx.getTransform().a || 1, grad);
+    sprites(ctx.getTransform().a || 1);
   }
 
   // The pool along the top, its dark lip and its sheen are painted once into a small image (the screen's width, the
@@ -178,29 +179,34 @@ export function createBlood() {
   function draw(ctx, dt) {
     if (!W) return;
     update(Math.min(dt, 0.05));
-    // ---- the pool (painted once, stretched to the pulse), then the hanging drips, specks and puddles: one fill ----
+    // Shapes are drawn as many small, simple pieces. Every round thing (beads, specks, puddles, the drops' heads) is its
+    // own ellipse, each neck and each drop's tail its own small path. Glints and rims are stamped images. (It was one big path of necks, beads, specks and puddles, plus
+    // stroked arcs and ellipses: Chrome re-triangulated them on the CPU every frame, ~7 ms a frame at 2x, which is
+    // what made the opening stutter once the floor filled up.) The fills are opaque, so drawing the pieces one by one
+    // gives the same union as the single path did.
+    const oval = (x, y, rx, ry) => { ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); };
+    // ---- the pool (painted once, stretched to the pulse), then the hanging drips, specks and puddles ----
     if (mul > 0.01) ctx.drawImage(pool, 0, 0, pool.width, pool.height, 0, 0, W, poolH * mul);
     ctx.fillStyle = fillGrad;
-    ctx.beginPath();
     for (const a of anchors) {
       if (a.len < 0.5 && a.bead < 0.3) continue;
       const top = edgeAt(a.x) - 4, tip = top + 4 + a.len, x2 = a.x + a.bend * a.len;
       const b = Math.max(a.bead, 1.3 * u), neck = Math.max(1.2 * u, (a.run ? 0.34 : 0.42) * a.r * (a.gush ? 1.5 : 1)), wTop = a.r * 1.7;
       // the neck flares out of the pool, thins, then swells into the bead (pear shape)
+      ctx.beginPath();
       ctx.moveTo(a.x - wTop, top);
       ctx.bezierCurveTo(a.x - wTop * 0.35, top + 3, a.x - neck, top + a.len * 0.25, x2 - neck, tip - b * 0.9);
       ctx.lineTo(x2 + neck, tip - b * 0.9);
       ctx.bezierCurveTo(a.x + neck, top + a.len * 0.25, a.x + wTop * 0.35, top + 3, a.x + wTop, top);
       ctx.closePath();
+      ctx.fill();
       const sq = Math.max(-0.25, Math.min(0.25, a.sq));
-      ctx.moveTo(x2 + b * (1 + sq), tip);
-      ctx.ellipse(x2, tip, b * (1 + sq), b * (1 - sq) * 1.08, 0, 0, Math.PI * 2, true); // same winding as the neck
+      oval(x2, tip, b * (1 + sq), b * (1 - sq) * 1.08);
     }
-    for (const s of specks) { ctx.moveTo(s.x + s.r, s.y); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2, true); }
-    for (const p of puddles) { if (p.ww < 0.5) continue; ctx.moveTo(p.x + p.ww, H + 1); ctx.ellipse(p.x, H + 1, p.ww, p.h, 0, 0, Math.PI, true); }
-    ctx.fill();
+    for (const s of specks) oval(s.x, s.y, s.r, s.r);
+    for (const p of puddles) if (p.ww >= 0.5) oval(p.x, H + 1, p.ww, p.h); // its lower half is below the screen
 
-    // ---- falling drops: a round bottom and a tail that grows and fades with speed ----
+    // ---- falling drops: a round head and a tail that grows and fades with speed ----
     for (const d of drops) {
       const s = Math.min(1, d.vy / (900 * u)), r = d.r, tail = r * (0.9 + (d.sat ? 1.5 : 4.5) * s);
       const tg = ctx.createLinearGradient(0, d.y - tail, 0, d.y);
@@ -208,44 +214,52 @@ export function createBlood() {
       tg.addColorStop(0.55, 'rgba(140, 9, 28, 0.8)');
       tg.addColorStop(1, RED);
       ctx.fillStyle = tg;
-      ctx.beginPath();
+      ctx.beginPath(); // the tail: a convex teardrop from the head's widest point up to its tip
       ctx.moveTo(d.x + r * 0.96, d.y);
-      ctx.ellipse(d.x, d.y, r * (1 - 0.12 * s), r * (1 + 0.08 * s), 0, 0, Math.PI);
-      ctx.bezierCurveTo(d.x - r * 0.9, d.y - r * 0.9, d.x - r * 0.25, d.y - tail * 0.7, d.x, d.y - tail);
-      ctx.bezierCurveTo(d.x + r * 0.25, d.y - tail * 0.7, d.x + r * 0.9, d.y - r * 0.9, d.x + r * 0.96, d.y);
+      ctx.bezierCurveTo(d.x + r * 0.9, d.y - r * 0.9, d.x + r * 0.25, d.y - tail * 0.7, d.x, d.y - tail);
+      ctx.bezierCurveTo(d.x - r * 0.25, d.y - tail * 0.7, d.x - r * 0.9, d.y - r * 0.9, d.x - r * 0.96, d.y);
+      ctx.closePath();
       ctx.fill();
+      ctx.fillStyle = RED;
+      oval(d.x, d.y, r * (1 - 0.12 * s), r * (1 + 0.08 * s));
     }
 
-    // ---- wet: light down the left of each neck (the pool's lip and sheen are in its image) ----
-    ctx.strokeStyle = 'rgba(255, 130, 142, 0.22)';
-    ctx.lineWidth = 1.2 * u;
-    ctx.beginPath();
+    // ---- wet: light down the left of each neck (the pool's lip and sheen are in its image): thin rectangles ----
+    ctx.fillStyle = 'rgba(255, 130, 142, 0.22)';
+    const lw = 1.2 * u;
     for (const a of anchors) {
       if (a.len < 6 * u) continue;
       const top = edgeAt(a.x), x2 = a.x + a.bend * a.len, n = (a.run ? 0.34 : 0.42) * a.r;
-      ctx.moveTo(a.x - n * 0.45, top + 2); ctx.lineTo(x2 - n * 0.45, top + a.len - a.bead * 1.2);
+      const x0 = a.x - n * 0.45, y0 = top + 2, x1 = x2 - n * 0.45, y1 = top + a.len - a.bead * 1.2;
+      const len = Math.hypot(x1 - x0, y1 - y0);
+      if (len < 0.5) continue;
+      ctx.save(); ctx.translate(x0, y0); ctx.rotate(Math.atan2(x0 - x1, y1 - y0));
+      ctx.fillRect(-lw / 2, 0, lw, len);
+      ctx.restore();
     }
-    ctx.stroke();
-    // glints: on every bead, every drop, every puddle
-    ctx.fillStyle = GLINT;
-    ctx.beginPath();
-    const glint = (x, y, r) => { ctx.moveTo(x + r, y); ctx.ellipse(x, y, r, r * 0.7, -0.6, 0, Math.PI * 2); };
-    for (const a of anchors) if (a.bead > 1.5 * u) glint(a.x + a.bend * a.len - a.bead * 0.36, edgeAt(a.x) + a.len - a.bead * 0.38, a.bead * 0.26);
-    for (const d of drops) if (d.r > 1.5 * u) glint(d.x - d.r * 0.34, d.y - d.r * 0.2, d.r * 0.25);
-    for (const p of puddles) if (p.ww > 4 * u) glint(p.x - p.ww * 0.3, H - p.h * 0.55, Math.min(p.ww * 0.18, 5 * u));
-    ctx.fill();
-    // a rim of reflected light low on each bead
-    ctx.strokeStyle = 'rgba(255, 70, 90, 0.35)';
-    ctx.lineWidth = Math.max(0.8, 0.9 * u);
-    ctx.beginPath();
-    for (const a of anchors) {
-      if (a.bead < 2.5 * u) continue;
-      const x2 = a.x + a.bend * a.len, y = edgeAt(a.x) + a.len;
-      ctx.moveTo(x2 + a.bead * 0.75 * Math.cos(0.3), y + a.bead * 0.75 * Math.sin(0.3));
-      ctx.arc(x2, y, a.bead * 0.75, 0.3, 1.5);
-    }
-    ctx.stroke();
+    // glints on every bead, every drop, every puddle; a rim of reflected light low on each bead
+    for (const a of anchors) if (a.bead > 1.5 * u) stamp(ctx, glintImg, a.x + a.bend * a.len - a.bead * 0.36, edgeAt(a.x) + a.len - a.bead * 0.38, a.bead * 0.26);
+    for (const d of drops) if (d.r > 1.5 * u) stamp(ctx, glintImg, d.x - d.r * 0.34, d.y - d.r * 0.2, d.r * 0.25);
+    for (const p of puddles) if (p.ww > 4 * u) stamp(ctx, glintImg, p.x - p.ww * 0.3, H - p.h * 0.55, Math.min(p.ww * 0.18, 5 * u));
+    for (const a of anchors) if (a.bead >= 2.5 * u) stamp(ctx, rimImg, a.x + a.bend * a.len, edgeAt(a.x) + a.len, a.bead * 0.75 * RIM_PAD);
   }
+
+  // The glint (an ellipse, 0.7 as tall as wide, tilted) and the rim (an arc from 0.3 to 1.5 rad) as small images,
+  // drawn once per size of screen. stamp() centres one on (x, y), r = its radius.
+  const RIM_PAD = 1.25; // the rim image has room around the arc for its stroke
+  let glintImg = null, rimImg = null;
+  function sprites(dpr) {
+    const S = Math.ceil(48 * dpr);
+    glintImg = document.createElement('canvas'); glintImg.width = glintImg.height = S;
+    let x = glintImg.getContext('2d');
+    x.fillStyle = GLINT; x.beginPath(); x.ellipse(S / 2, S / 2, S / 2 - 1, (S / 2 - 1) * 0.7, -0.6, 0, Math.PI * 2); x.fill();
+    rimImg = document.createElement('canvas'); rimImg.width = rimImg.height = S;
+    x = rimImg.getContext('2d');
+    const R = S / 2 / RIM_PAD, k = R / (0.75 * 6 * u); // drawn for a typical bead (6u); the line scales with the bead
+    x.strokeStyle = 'rgba(255, 70, 90, 0.35)'; x.lineWidth = Math.max(0.8, 0.9 * u) * k;
+    x.beginPath(); x.arc(S / 2, S / 2, R, 0.3, 1.5); x.stroke();
+  }
+  function stamp(ctx, img, x, y, r) { if (img && r > 0.2) ctx.drawImage(img, x - r, y - r, r * 2, r * 2); }
 
   return { layout, draw };
 }

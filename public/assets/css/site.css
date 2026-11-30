@@ -30,7 +30,7 @@ nav a:focus-visible { background: var(--bg); color: var(--text); outline-offset:
 nav a[aria-current="page"] { background: var(--bg); color: var(--text); }
 main { flex: 1; width: 100%; max-width: 48rem; margin: 0 auto; padding: clamp(40px, 10vh, 100px) 16px 64px; }
 main::before { content: 'A:\\>TYPE'; display: block; margin-bottom: 1.2rem; color: var(--muted); }
-h1 { font: 400 clamp(2rem, 6vw, 3.4rem)/1.05 var(--mono); color: var(--intense); margin: 0 0 1.4rem; }
+h1 { font: 400 clamp(2rem, 6vw, 3.4rem)/1.05 var(--mono); color: var(--intense); margin: 0 0 1.4rem; text-wrap: balance; }
 p { margin: 0 0 1rem; max-width: 60ch; color: var(--text); }
 p strong { color: var(--intense); font-weight: 400; }
 .big { display: inline-block; font: 400 clamp(1rem, 3vw, 1.3rem) var(--mono); color: var(--bg); background: var(--text); padding: 8px 12px; word-break: break-all; text-decoration: none; text-shadow: none; box-shadow: 6px 6px 0 var(--shadow); }

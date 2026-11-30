@@ -132,7 +132,8 @@ export function freeGlobe(canvas) {
   if (dotsGL) { dotsGL.free(); dotsGL = false; }
 }
 
-export async function playGlobe(canvas) {
+// onPhase(name) is told when each phase starts (main.js uses it to get the page ready under the opening).
+export async function playGlobe(canvas, { onPhase } = {}) {
   const skull = await prepareSkull();
   return new Promise((resolve) => {
     const ctx = canvas.getContext('2d');
@@ -305,6 +306,7 @@ export async function playGlobe(canvas) {
 
     function enter(next) {
       phase = next;
+      onPhase?.(phase);
       phaseStart = clock;
       if (phase === 'toGlobe') captureFrom(false);
       if (phase === 'scatter') { captureFrom(true); setScatterTargets(); }

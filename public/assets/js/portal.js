@@ -316,8 +316,7 @@ export const STYLES = {
 // ---------- drawing primitives ----------
 let BF = 0; // boil frame: lines re-jitter 12 times a second, like hand-drawn animation
 let CHALK = false; // hybrid: every stroke gets a second, offset, lighter pass, like chalk
-function pathOf(pts, id, amp, close) {
-  const P = new Path2D();
+function pathOf(pts, id, amp, close, P = new Path2D()) {
   for (let k = 0; k < pts.length; k++) {
     const [x, y] = pts[k];
     const jx = amp ? n(id + k * 31, BF) * amp * 2 : 0, jy = amp ? n(id + k * 31 + 7, BF) * amp * 2 : 0;
@@ -325,6 +324,16 @@ function pathOf(pts, id, amp, close) {
   }
   if (close) P.closePath();
   return P;
+}
+// Many small marks that look alike, collected into one path per width and drawn with one stroke each (they were one
+// ink() call apiece: ~110 strokes a frame for the road's cracks, ~100 for the gate's debris, each a separate path for
+// the GPU). Only for widths the GPU draws as hairlines (under 2.5 px); wider marks still go through ink().
+function batch() {
+  const m = new Map();
+  return {
+    add(pts, id, amp, w, extra = '') { const k = (w < 1 ? Math.round(w * 8) / 8 : Math.round(w * 4) / 4) + '|' + extra; let P = m.get(k); if (!P) m.set(k, (P = new Path2D())); pathOf(pts, id, amp, false, P); },
+    each(f) { for (const [k, P] of m) { const [w, extra] = k.split('|'); f(P, +w, extra); } },
+  };
 }
 // Stroke P at width w (device pixels). Lines up to 1 px wide take the GPU's fast hairline path; anything wider is
 // tessellated, or (for long, screen-wide paths) rasterised on the CPU, and those thin-but-not-hairline lines were
@@ -542,7 +551,17 @@ function drawLand(ctx, c, t, S, style, W, H) {
   if (c.pz > RW) chunked(ctx, c, bR, 1.8, { id: 5100, color: S.ink, amp: S.boil * 0.6, alpha: 0.55 });
   if (c.pz < -RW) chunked(ctx, c, bL, 1.8, { id: 5150, color: S.ink, amp: S.boil * 0.6, alpha: 0.55 });
   HOLES.forEach((h, i) => { const sp = poly(c, h); if (sp.length > 2) ink(ctx, sp, { id: 5600 + i * 30, w: clamp(1.6 * ppu(c, h[0]), 0.6, 3), color: S.ink, amp: S.boil * 0.6, alpha: 0.7, close: true, fill: PLAIN[style][0] }); });
-  CRACKS.forEach((cr, i) => { const z = camPt(c, ...cr[0])[2]; if (z > NEAR && z < FAR) for (const run of lines(c, cr)) ink(ctx, run, { id: 6000 + i * 40, w: clamp(1.4 * ppu(c, cr[0]), 0.5, 3), color: S.ink, amp: S.boil * 0.5, alpha: 0.6 }); });
+  const cracks = batch();
+  CRACKS.forEach((cr, i) => {
+    const z = camPt(c, ...cr[0])[2];
+    if (z <= NEAR || z >= FAR) return;
+    const w = clamp(1.4 * ppu(c, cr[0]), 0.5, 3);
+    for (const run of lines(c, cr)) {
+      if (w < 2.5) cracks.add(run, 6000 + i * 40, S.boil * 0.5, w);
+      else ink(ctx, run, { id: 6000 + i * 40, w, color: S.ink, amp: S.boil * 0.5, alpha: 0.6 });
+    }
+  });
+  ctx.globalAlpha = 0.6; ctx.strokeStyle = S.ink; cracks.each((P, w) => strokeW(ctx, P, w)); ctx.globalAlpha = 1;
   // the edges: the lines that glow in neon
   for (const [e, id] of [[eR, 5000], [eL, 5050]]) chunked(ctx, c, e, 3, { id, color: S.ink, amp: S.boil, glow: S.glowFx && !S.paper ? S.glowFx : null, lite: true });
 }
@@ -669,12 +688,23 @@ function drawPortal(ctx, c, ts, S, style, k, surge, hand = 0) {
   for (const run of L(FRAME_IN)) ink(ctx, run, { id: 8400, w: 2.4 * lw, color: S.ink, amp, alpha: 0.85 });
   for (const [i, cr] of FRAME_CRACKS.entries()) for (const run of L(cr)) ink(ctx, run, { id: 8500 + i * 20, w: 1.6 * lw, color: dark ? S.accent : S.ink, amp: amp * 0.6, alpha: dark ? 0.3 + 0.6 * pulse : 0.75, glow: GS, lite: true });
   // debris sucked in from outside the frame: specks spiralling down into the eye, faster as they fall
+  // (grouped by brightness into a few strokes: see batch())
+  const debris = batch(), dw = 1.6 * lw;
   for (let i = 0; i < (hand < 1 ? 34 : 0); i++) {
     const life = frac(ts * (0.35 + r01(i, 80) * 0.25 + surge * 0.6) + r01(i, 81)), r = 320 * (1 - life) ** 1.6 + 4;
     const th = r01(i, 82) * 6.28 + 3.2 / (r / 120 + 0.25), dth = 0.06 + 0.25 * life;
     const p = Pt([PX, PH + Math.sin(th) * r, Math.cos(th) * r * 0.9]), q = Pt([PX, PH + Math.sin(th - dth) * (r + 14), Math.cos(th - dth) * (r + 14) * 0.9]);
-    if (p && q) ink(ctx, [p, q], { id: 0, w: 1.6 * lw, color: armCol, alpha: Math.sin(life * Math.PI) * 0.7 * (1 - hand), glow: GS, lite: true });
+    const al = Math.sin(life * Math.PI) * 0.7 * (1 - hand);
+    if (!p || !q || al <= 0.01) continue;
+    if (dw < 2.5) debris.add([p, q], 0, 0, dw, Math.round(al * 10) / 10);
+    else ink(ctx, [p, q], { id: 0, w: dw, color: armCol, alpha: al, glow: GS, lite: true });
   }
+  debris.each((P, w, al) => {
+    ctx.globalAlpha = +al;
+    if (GS) { ctx.strokeStyle = `rgba(${GS},.24)`; strokeW(ctx, P, w * 3); }
+    ctx.strokeStyle = armCol; strokeW(ctx, P, w);
+  });
+  ctx.globalAlpha = 1;
   // the rim: a cold electric edge that beats
   for (const run of L(ARCH_IN)) ink(ctx, run, { id: 0, w: (1.6 + 1.4 * hot) * lw, color: dark ? '#eaf6ff' : S.ink, glow: dark && !near ? rimRGB : null, lite: big, alpha: dark ? 0.55 + 0.45 * hot : 0.9 });
   // lightning crawling round the rim: a fresh bolt every 0.3 s, flickering at 12 fps

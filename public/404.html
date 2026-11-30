@@ -17,7 +17,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nosifer&text=HomeBackSearch&display=swap">
 <link rel="stylesheet" href="/assets/css/404.css">
 <link rel="stylesheet" href="/assets/css/haunt.css">
-<script>document.documentElement.classList.add('js')</script>
+<script>document.documentElement.classList.add('js');['keydown','pointerdown'].forEach(function(e){addEventListener(e,function(){window.__skipIntro=1})})</script>
 <script type="module" src="/assets/js/main.js"></script>
 <script type="module">import { initHaunt } from '/assets/js/haunt.js'; initHaunt();</script>
 </head>
@@ -32,7 +32,7 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="15.5" cy="9.5" r="3.2" fill="#7cc4ff"/></svg>
     <span>Orix</span>
   </a>
-  <nav class="nav-links" aria-label="Site">
+  <nav class="nav-links" aria-label="Site" data-i18n-label="siteNavLabel">
     <a href="/about">About</a><a href="/pricing">Pricing</a><a href="/blog">Blog</a><a href="/contact">Contact</a>
   </nav>
   <div class="nav-tools">
@@ -59,7 +59,7 @@
     <span>THE PAGE IS HIDING, NOT GONE</span><span>READY OR NOT</span><span>SOMEONE LEFT THEIR NAME ON THE WALL</span>
   </div></div>
   <section class="copy" aria-labelledby="h1">
-    <nav class="crumbs" aria-label="Breadcrumb">
+    <nav class="crumbs" aria-label="Breadcrumb" data-i18n-label="crumbsLabel">
       <a href="/" data-i18n="home">Home</a><span aria-hidden="true">/</span><span data-i18n="crumbNotFound">Not found</span><span aria-hidden="true">/</span><code id="crumb-path"></code>
     </nav>
     <div class="crit">
@@ -173,7 +173,7 @@
 <footer class="foot">
   <div>
     <p class="label" data-i18n="headers">Response headers</p>
-    <pre id="headers" class="headers" aria-label="HTTP response headers"></pre>
+    <pre id="headers" class="headers" aria-label="HTTP response headers" data-i18n-label="headersLabel"></pre>
   </div>
   <div class="foot-side">
     <p class="foot-note" data-i18n="footNote"></p>

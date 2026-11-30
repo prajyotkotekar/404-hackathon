@@ -173,7 +173,7 @@ body[data-lit] .secret-spot { opacity: .55; }
 .secret span:nth-child(4n) { transform: scaleX(-1); }
 
 .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font: 400 14px var(--mono); color: var(--muted); margin-bottom: 30px; }
-.crumbs a { color: var(--text); text-decoration: underline; text-decoration-color: var(--accent-deep); text-underline-offset: 4px; }
+.crumbs a { padding: 4px 0; margin: -4px 0; /* a 24 px tall target, same layout */ color: var(--text); text-decoration: underline; text-decoration-color: var(--accent-deep); text-underline-offset: 4px; }
 .crumbs a:hover { color: var(--intense); text-decoration-color: var(--intense); }
 .crumbs code { font-size: 14px; word-break: break-all; color: var(--muted); }
 
@@ -449,7 +449,9 @@ canvas.dlg-page { width: 48px; height: 56px; transform: none; filter: var(--scre
 .band-track { flex: 1; overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
 .band-track.static { mask-image: none; }
 .band-inner { display: flex; gap: 56px; width: max-content; animation: marquee 50s linear infinite; }
-.band-track.static .band-inner { animation: none; }
+/* Too few names to scroll: the line stays put and wraps (long in Japanese and Hindi) instead of running off the edge. */
+.band-track.static .band-inner { animation: none; width: auto; flex-wrap: wrap; gap: 12px 40px; padding-right: clamp(16px, 4vw, 64px); }
+.band-track.static .band-inner span { white-space: normal; }
 .band-inner span { font: 400 20px var(--mono); white-space: nowrap; }
 .band-inner small { font: 400 14px var(--mono); color: var(--muted); margin-left: 10px; }
 .band:hover .band-inner { animation-play-state: paused; }
@@ -460,13 +462,14 @@ canvas.dlg-page { width: 48px; height: 56px; transform: none; filter: var(--scre
 .foot-side { display: flex; flex-direction: column; justify-content: space-between; gap: 20px; align-items: flex-end; text-align: right; }
 .foot-note { color: var(--muted); max-width: 40ch; font: 400 16px/1.45 var(--mono); }
 .foot-links { display: flex; flex-wrap: wrap; gap: 20px; justify-content: flex-end; font: 400 15px var(--mono); }
-.foot-links a { color: var(--text); text-decoration: underline; text-decoration-color: var(--accent-deep); text-underline-offset: 4px; }
+.foot-links a { padding: 4px 0; margin: -4px 0; color: var(--text); text-decoration: underline; text-decoration-color: var(--accent-deep); text-underline-offset: 4px; }
 .foot-links a:hover { color: var(--intense); text-decoration-color: var(--intense); }
 .nojs { grid-column: 1 / -1; color: var(--text); }
 
 /* ---------- opening: the globe ---------- */
 .intro { display: none; }
 .js .intro { position: fixed; inset: 0; z-index: 96; display: block; background: var(--bg); transition: opacity .7s ease; }
+.js .intro.prime { opacity: .999; } /* main.js: lets the page under it rasterise early; looks the same */
 .js .intro.out { opacity: 0; pointer-events: none; }
 .js .intro.gone { display: none; }
 .intro canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -491,11 +494,14 @@ canvas.dlg-page { width: 48px; height: 56px; transform: none; filter: var(--scre
 .meta { color: var(--muted); font-size: 15px; margin-top: 8px; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; margin: 24px 0 4px; }
 .scratch { margin-top: 24px; padding-top: 20px; border-top: 3px double var(--line8); }
-.fields { display: grid; grid-template-columns: 1fr 1.4fr auto; gap: 10px; align-items: end; margin-top: 12px; }
+/* The inputs give way first (minmax 0), so the button always keeps the width its words need. */
+.fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) max-content; gap: 10px; align-items: end; margin-top: 12px; }
+.fields label { min-width: 0; }
+.fields input { width: 100%; min-width: 0; box-sizing: border-box; }
 .fields label { display: grid; gap: 6px; font: 400 14px var(--mono); color: var(--muted); }
 .fields input { height: 52px; padding: 0 12px; font: 400 17px var(--mono); color: var(--text); background: var(--bg-2); border: 2px solid var(--line8); border-radius: 0; caret-color: var(--intense); caret-shape: block; }
 .fields input:focus { outline: 2px solid var(--intense); outline-offset: 2px; border-color: var(--text); }
-.fields .cta { padding: 0 20px; height: 52px; }
+.fields .cta { padding: 0 20px; height: 52px; justify-content: center; }
 .others { margin-top: 20px; }
 .others ul, .attic-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; font-size: 16px; }
 .others li span, .attic-list li span { color: var(--muted); font: 400 14px var(--mono); margin-left: 8px; }
@@ -560,6 +566,7 @@ canvas.dlg-page { width: 48px; height: 56px; transform: none; filter: var(--scre
   .foot-side { align-items: flex-start; text-align: left; }
   .foot-links { justify-content: flex-start; }
   .band { flex-direction: column; align-items: stretch; gap: 12px; }
+  .band-track.static .band-inner { padding-left: clamp(16px, 4vw, 64px); }
 }
 @media (max-width: 640px) {
   .nav { gap: 10px; flex-wrap: wrap; padding-top: 10px; padding-bottom: 10px; }

@@ -145,6 +145,9 @@ async function findIt(page) {
   await page.waitForSelector('#dlg-found[open]', { timeout: 25000 });
   await page.waitForTimeout(400);
   await shot(page, 'found-dialog', '#dlg-found');
+  // The guestbook's button once got a 58 px column and showed half its word.
+  const wb = await page.evaluate(() => { const b = document.querySelector('#scratch button[type=submit]'); return { sw: b.scrollWidth, cw: b.clientWidth }; });
+  ok(wb.sw <= wb.cw + 1, `the guestbook button shows its whole word (${wb.sw} of ${wb.cw} px)`);
   ok((await page.getAttribute('#take-me', 'href')) === '/pricing', 'found dialog links to the guessed route /pricing');
   ok(/\/pricing/.test(await page.textContent('#found-redirect span')), 'a countdown to /pricing is showing: ' + (await page.textContent('#found-redirect span')));
   await page.click('#found-redirect button');
@@ -228,6 +231,18 @@ const portalTo = async (page) => {
   const gone = await page.waitForFunction(() => !document.querySelector('.portal-arrive') && !document.documentElement.classList.contains('arriving'), null, { timeout: 6000 }).then(() => true, () => false);
   ok(new URL(page.url()).pathname === '/' && arrived && gone, `then it arrives home and the vortex drains away (arrived ${arrived}, removed ${gone})`);
   ok(!errors.length, 'no console errors (Home through the portal): ' + errors.join(' | '));
+  await ctx.close();
+}
+{
+  // Escape closes the search results (Chrome's own Escape cleared the field, and that reopened them).
+  const { ctx, page } = await open('/pricng?notour');
+  await page.keyboard.press('/');
+  await page.keyboard.type('blo');
+  const shown = await page.evaluate(() => !document.querySelector('#results').hidden);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(100);
+  const closed = await page.evaluate(() => document.querySelector('#results').hidden);
+  ok(shown && closed, `"/" opens search, Escape closes the results (shown ${shown}, closed ${closed})`);
   await ctx.close();
 }
 for (const [what, sel, route] of [['the nav link About', 'header nav a[href="/about"]', '/about'], ['EXIT in the game box, mid-game', '#exit', '/'], ['a search result', null, '/blog']]) {
